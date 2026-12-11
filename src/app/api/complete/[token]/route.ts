@@ -124,7 +124,7 @@ export async function POST(request: Request, context: RouteContext) {
       supabaseAdmin,
       updatedTask,
       lookup.timezone,
-      lookup.followUpEnabled,
+      lookup.reminderPreferences,
     );
 
     return NextResponse.json({

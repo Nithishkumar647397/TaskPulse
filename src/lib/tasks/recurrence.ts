@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { syncTaskReminders } from "@/lib/reminders/sync";
+import {
+  syncTaskReminders,
+  type ReminderPreferences,
+} from "@/lib/reminders/sync";
 import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
 import { findOrCreateTaskSeries } from "@/lib/tasks/series";
 import {
@@ -16,7 +19,7 @@ export async function createNextRecurringTaskIfNeeded(
   supabase: SupabaseClient,
   completedTask: Task,
   timezone: string,
-  followUpEnabled: boolean,
+  reminderPreferences: ReminderPreferences,
 ): Promise<Task | null> {
   if (completedTask.recurrence === "none") {
     return null;
@@ -92,7 +95,7 @@ export async function createNextRecurringTaskIfNeeded(
     userId: inserted.user_id,
     scheduledAtIso: inserted.scheduled_at,
     status: inserted.status,
-    followUpEnabled,
+    preferences: reminderPreferences,
   });
 
   return inserted;

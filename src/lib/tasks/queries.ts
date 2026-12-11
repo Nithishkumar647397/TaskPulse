@@ -1,11 +1,25 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DEFAULT_REMINDER_OFFSETS_MINUTES } from "@/lib/constants";
+import type { ReminderPreferences } from "@/lib/reminders/sync";
 import { computeDailyStreaks, type DailyStatEntry } from "@/lib/stats/streaks";
 import { getDashboardBoundsUtc, normalizeTimezone } from "@/lib/timezone";
 import type { Task } from "@/types/database";
 
 export interface UserTaskPreferences {
   timezone: string;
+  reminderOffsetsMinutes: number[];
+  remindAtStart: boolean;
   followUpReminderEnabled: boolean;
+}
+
+export function toReminderPreferences(
+  prefs: UserTaskPreferences,
+): ReminderPreferences {
+  return {
+    offsetsMinutes: prefs.reminderOffsetsMinutes,
+    remindAtStart: prefs.remindAtStart,
+    followUpEnabled: prefs.followUpReminderEnabled,
+  };
 }
 
 export async function getUserTaskPreferences(
@@ -14,12 +28,23 @@ export async function getUserTaskPreferences(
 ): Promise<UserTaskPreferences> {
   const { data } = await supabase
     .from("profiles")
-    .select("timezone, follow_up_reminder_enabled")
+    .select(
+      "timezone, reminder_offsets_minutes, remind_at_start, follow_up_reminder_enabled",
+    )
     .eq("id", userId)
-    .maybeSingle<{ timezone: string; follow_up_reminder_enabled: boolean }>();
+    .maybeSingle<{
+      timezone: string;
+      reminder_offsets_minutes: number[] | null;
+      remind_at_start: boolean | null;
+      follow_up_reminder_enabled: boolean;
+    }>();
 
   return {
     timezone: normalizeTimezone(data?.timezone),
+    reminderOffsetsMinutes: Array.isArray(data?.reminder_offsets_minutes)
+      ? data.reminder_offsets_minutes
+      : [...DEFAULT_REMINDER_OFFSETS_MINUTES],
+    remindAtStart: Boolean(data?.remind_at_start),
     followUpReminderEnabled: Boolean(data?.follow_up_reminder_enabled),
   };
 }

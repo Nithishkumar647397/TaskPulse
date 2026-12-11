@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { DateTime } from "luxon";
 import {
@@ -37,9 +37,11 @@ export function CoachClient({ initialData }: CoachClientProps) {
   );
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastCounterRef = useRef(0);
 
   function pushToast(variant: ToastItem["variant"], message: string) {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    toastCounterRef.current += 1;
+    const id = `coach-toast-${toastCounterRef.current}`;
     setToasts((prev) => [...prev, { id, variant, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));

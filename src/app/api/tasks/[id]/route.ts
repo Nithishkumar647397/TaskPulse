@@ -10,6 +10,7 @@ import {
   getUserCurrentStreak,
   getUserTaskPreferences,
   getUserTimezone,
+  toReminderPreferences,
 } from "@/lib/tasks/queries";
 import { createNextRecurringTaskIfNeeded } from "@/lib/tasks/recurrence";
 import { findOrCreateTaskSeries } from "@/lib/tasks/series";
@@ -73,10 +74,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
     }
 
-    const { timezone, followUpReminderEnabled } = await getUserTaskPreferences(
-      supabase,
-      user.id,
-    );
+    const prefs = await getUserTaskPreferences(supabase, user.id);
+    const { timezone } = prefs;
+    const reminderPreferences = toReminderPreferences(prefs);
 
     // Branch 1: Checkbox status toggle (done <-> pending)
     const isTogglePayload =
@@ -132,7 +132,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           userId: user.id,
           scheduledAtIso: updated.scheduled_at,
           status: updated.status,
-          followUpEnabled: followUpReminderEnabled,
+          preferences: reminderPreferences,
           skipAlreadySentSameTime: true,
         });
       }
@@ -143,7 +143,7 @@ export async function PATCH(request: Request, context: RouteContext) {
           supabase,
           updated,
           timezone,
-          followUpReminderEnabled,
+          reminderPreferences,
         );
       }
 
@@ -227,7 +227,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         userId: user.id,
         scheduledAtIso: updated.scheduled_at,
         status: updated.status,
-        followUpEnabled: followUpReminderEnabled,
+        preferences: reminderPreferences,
         skipAlreadySentSameTime: !scheduledTimeChanged,
       });
     }

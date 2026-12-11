@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createTasksWithLifecycle } from "@/lib/tasks/create";
-import { getUserTaskPreferences } from "@/lib/tasks/queries";
+import {
+  getUserTaskPreferences,
+  toReminderPreferences,
+} from "@/lib/tasks/queries";
 import { sweepExpiredTempFiles } from "@/lib/uploads/temp-file";
 import { confirmUploadSchema } from "@/lib/validations/upload";
 import type { UploadRecord } from "@/types/database";
@@ -67,16 +70,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { timezone, followUpReminderEnabled } = await getUserTaskPreferences(
-      supabase,
-      user.id,
-    );
+    const prefs = await getUserTaskPreferences(supabase, user.id);
 
     const createdTasks = await createTasksWithLifecycle({
       supabase,
       userId: user.id,
-      timezone,
-      followUpEnabled: followUpReminderEnabled,
+      timezone: prefs.timezone,
+      reminderPreferences: toReminderPreferences(prefs),
       items: parsed.data.tasks,
       source: "upload",
       uploadId: uploadRecord.id,

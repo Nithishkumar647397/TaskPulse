@@ -114,6 +114,7 @@ export async function POST(request: Request) {
           timezone: profile.timezone,
           token: reminder.token,
           kind: reminder.kind,
+          offsetMinutes: reminder.offset_minutes ?? null,
         });
         sentCount += 1;
       } catch (err) {

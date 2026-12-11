@@ -1,7 +1,7 @@
 export type TaskRecurrence = "none" | "daily" | "weekly";
 export type TaskStatus = "pending" | "done" | "missed";
 export type TaskSource = "manual" | "upload";
-export type ReminderKind = "initial" | "follow_up";
+export type ReminderKind = "lead" | "start" | "followup";
 export type UploadStatus =
   | "pending"
   | "processing"
@@ -17,6 +17,8 @@ export interface Profile {
   email: string;
   timezone: string;
   reminder_email_enabled: boolean;
+  reminder_offsets_minutes: number[];
+  remind_at_start: boolean;
   follow_up_reminder_enabled: boolean;
   created_at: string;
   updated_at: string;
@@ -62,6 +64,7 @@ export interface Reminder {
   task_id: string;
   user_id: string;
   kind: ReminderKind;
+  offset_minutes: number | null;
   send_at: string;
   sent: boolean;
   sent_at: string | null;
@@ -72,7 +75,15 @@ export interface Reminder {
 
 export type PublicReminderSchedule = Pick<
   Reminder,
-  "id" | "task_id" | "user_id" | "kind" | "send_at" | "sent" | "sent_at" | "created_at"
+  | "id"
+  | "task_id"
+  | "user_id"
+  | "kind"
+  | "offset_minutes"
+  | "send_at"
+  | "sent"
+  | "sent_at"
+  | "created_at"
 >;
 
 export interface DailyStat {

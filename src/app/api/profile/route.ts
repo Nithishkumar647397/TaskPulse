@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
-import { DEFAULT_TIMEZONE } from "@/lib/constants";
-import { syncUserFollowUpPreference } from "@/lib/reminders/sync";
+import {
+  DEFAULT_REMINDER_OFFSETS_MINUTES,
+  DEFAULT_TIMEZONE,
+} from "@/lib/constants";
+import { syncUserPendingTaskReminders } from "@/lib/reminders/sync";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isValidTimezone } from "@/lib/timezone";
+import { profilePreferencesSchema } from "@/lib/validations/profile";
 import type { Profile } from "@/types/database";
-
-interface UpdateProfileBody {
-  name?: unknown;
-  timezone?: unknown;
-  reminder_email_enabled?: unknown;
-  follow_up_reminder_enabled?: unknown;
-}
 
 export async function GET() {
   try {
@@ -42,7 +39,9 @@ export async function GET() {
     }
 
     const fallbackName =
-      typeof user.user_metadata?.name === "string" ? user.user_metadata.name : "";
+      typeof user.user_metadata?.name === "string"
+        ? user.user_metadata.name
+        : "";
     const fallbackTimezone =
       typeof user.user_metadata?.timezone === "string" &&
       isValidTimezone(user.user_metadata.timezone)
@@ -56,6 +55,8 @@ export async function GET() {
         name: fallbackName,
         email: user.email ?? "",
         timezone: fallbackTimezone,
+        reminder_offsets_minutes: [...DEFAULT_REMINDER_OFFSETS_MINUTES],
+        remind_at_start: false,
       })
       .select("*")
       .single<Profile>();
@@ -87,67 +88,55 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    let body: UpdateProfileBody;
+    let rawBody: unknown;
     try {
-      body = (await request.json()) as UpdateProfileBody;
+      rawBody = await request.json();
     } catch {
       return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
     }
 
-    if (typeof body.name !== "string" || body.name.trim().length === 0) {
+    const parsed = profilePreferencesSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
-        { error: "Name is required." },
+        {
+          error: firstIssue?.message ?? "Invalid profile preferences.",
+          issues: parsed.error.issues,
+        },
         { status: 400 },
       );
     }
 
-    if (body.name.trim().length > 100) {
-      return NextResponse.json(
-        { error: "Name must be 100 characters or fewer." },
-        { status: 400 },
-      );
-    }
-
-    if (typeof body.timezone !== "string" || !isValidTimezone(body.timezone)) {
-      return NextResponse.json(
-        { error: "Please select a valid IANA timezone." },
-        { status: 400 },
-      );
-    }
-
-    if (
-      typeof body.reminder_email_enabled !== "boolean" ||
-      typeof body.follow_up_reminder_enabled !== "boolean"
-    ) {
-      return NextResponse.json(
-        { error: "Reminder preference flags must be booleans." },
-        { status: 400 },
-      );
-    }
+    const sortedOffsets = [...parsed.data.reminder_offsets_minutes].sort(
+      (a, b) => b - a,
+    );
 
     const { data: updated, error: updateError } = await supabase
       .from("profiles")
       .update({
-        name: body.name.trim(),
-        timezone: body.timezone,
-        reminder_email_enabled: body.reminder_email_enabled,
-        follow_up_reminder_enabled: body.follow_up_reminder_enabled,
+        name: parsed.data.name,
+        timezone: parsed.data.timezone,
+        reminder_email_enabled: parsed.data.reminder_email_enabled,
+        reminder_offsets_minutes: sortedOffsets,
+        remind_at_start: parsed.data.remind_at_start,
+        follow_up_reminder_enabled: parsed.data.follow_up_reminder_enabled,
       })
       .eq("id", user.id)
       .select("*")
       .single<Profile>();
 
-    if (updateError) {
+    if (updateError || !updated) {
       return NextResponse.json(
         { error: "Failed to save profile preferences." },
         { status: 500 },
       );
     }
 
-    await syncUserFollowUpPreference(
-      user.id,
-      updated.follow_up_reminder_enabled,
-    );
+    await syncUserPendingTaskReminders(user.id, {
+      offsetsMinutes: updated.reminder_offsets_minutes,
+      remindAtStart: updated.remind_at_start,
+      followUpEnabled: updated.follow_up_reminder_enabled,
+    });
 
     return NextResponse.json({ profile: updated });
   } catch (err) {

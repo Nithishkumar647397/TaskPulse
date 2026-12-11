@@ -1,5 +1,9 @@
 import { DateTime } from "luxon";
-import { DEFAULT_TIMEZONE } from "@/lib/constants";
+import {
+  DEFAULT_REMINDER_OFFSETS_MINUTES,
+  DEFAULT_TIMEZONE,
+} from "@/lib/constants";
+import type { ReminderPreferences } from "@/lib/reminders/sync";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { normalizeTimezone } from "@/lib/timezone";
 import type { Task } from "@/types/database";
@@ -16,7 +20,7 @@ export type TokenLookupResult =
       reminderId: string;
       task: Task;
       timezone: string;
-      followUpEnabled: boolean;
+      reminderPreferences: ReminderPreferences;
       formattedTime: string;
     };
 
@@ -29,6 +33,8 @@ interface ReminderLookupRow {
 
 interface ProfileTimezoneRow {
   timezone: string;
+  reminder_offsets_minutes: number[] | null;
+  remind_at_start: boolean | null;
   follow_up_reminder_enabled: boolean;
 }
 
@@ -80,7 +86,9 @@ export async function lookupCompletionToken(
 
   const { data: profile } = await supabaseAdmin
     .from("profiles")
-    .select("timezone, follow_up_reminder_enabled")
+    .select(
+      "timezone, reminder_offsets_minutes, remind_at_start, follow_up_reminder_enabled",
+    )
     .eq("id", reminder.user_id)
     .maybeSingle<ProfileTimezoneRow>();
 
@@ -113,7 +121,13 @@ export async function lookupCompletionToken(
     reminderId: reminder.id,
     task,
     timezone,
-    followUpEnabled: Boolean(profile?.follow_up_reminder_enabled),
+    reminderPreferences: {
+      offsetsMinutes: Array.isArray(profile?.reminder_offsets_minutes)
+        ? profile.reminder_offsets_minutes
+        : [...DEFAULT_REMINDER_OFFSETS_MINUTES],
+      remindAtStart: Boolean(profile?.remind_at_start),
+      followUpEnabled: Boolean(profile?.follow_up_reminder_enabled),
+    },
     formattedTime,
   };
 }

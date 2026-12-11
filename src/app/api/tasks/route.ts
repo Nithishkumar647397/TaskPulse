@@ -6,6 +6,7 @@ import {
   getUserCurrentStreak,
   getUserTaskPreferences,
   getUserTimezone,
+  toReminderPreferences,
 } from "@/lib/tasks/queries";
 import { createTaskSchema } from "@/lib/validations/task";
 
@@ -63,16 +64,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const { timezone, followUpReminderEnabled } = await getUserTaskPreferences(
-      supabase,
-      user.id,
-    );
+    const prefs = await getUserTaskPreferences(supabase, user.id);
+    const { timezone } = prefs;
 
     const [created] = await createTasksWithLifecycle({
       supabase,
       userId: user.id,
       timezone,
-      followUpEnabled: followUpReminderEnabled,
+      reminderPreferences: toReminderPreferences(prefs),
       items: [parsed.data],
       source: "manual",
     });

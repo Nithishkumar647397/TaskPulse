@@ -11,6 +11,7 @@ interface SendReminderEmailParams {
   timezone: string;
   token: string;
   kind: ReminderKind;
+  offsetMinutes: number | null;
 }
 
 function escapeHtml(text: string): string {
@@ -20,6 +21,18 @@ function escapeHtml(text: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function formatLeadShort(offsetMinutes: number | null): string {
+  if (offsetMinutes === null || offsetMinutes <= 0) return "soon";
+  if (offsetMinutes === 1440) return "1 day";
+  return `${offsetMinutes} min`;
+}
+
+function formatLeadLong(offsetMinutes: number | null): string {
+  if (offsetMinutes === null || offsetMinutes <= 0) return "starting soon";
+  if (offsetMinutes === 1440) return "1 day";
+  return `${offsetMinutes} ${offsetMinutes === 1 ? "minute" : "minutes"}`;
 }
 
 export function getResendConfig(): {
@@ -43,6 +56,7 @@ export async function sendReminderEmail({
   timezone,
   token,
   kind,
+  offsetMinutes,
 }: SendReminderEmailParams): Promise<void> {
   const { apiKey, fromEmail, configured } = getResendConfig();
   if (!configured) {
@@ -57,21 +71,35 @@ export async function sendReminderEmail({
     safeTz,
   );
   const formattedTime = localDt.toFormat("ccc, LLL d 'at' h:mm a ZZZZ");
-
   const completeUrl = `${getAppUrl()}/complete/${encodeURIComponent(token)}`;
-  const isFollowUp = kind === "follow_up";
 
-  const subject = isFollowUp
-    ? `Still pending: ${taskTitle}`
-    : `Reminder: ${taskTitle}`;
+  let subject: string;
+  let badgeText: string;
+  let badgeColor: string;
+  let countdownText: string;
 
-  const heading = isFollowUp ? "Still pending" : "Task reminder";
-  const lead = isFollowUp
-    ? "This task is still pending 2 hours after its scheduled time."
-    : "Here is your scheduled TaskPulse reminder.";
+  if (kind === "followup") {
+    subject = `Still pending: ${taskTitle}`;
+    badgeText = "Still pending";
+    badgeColor = "#d97706";
+    countdownText = "Scheduled 2 hours ago — still pending.";
+  } else if (kind === "start") {
+    subject = `Starting now: ${taskTitle}`;
+    badgeText = "Starting now";
+    badgeColor = "#4f46e5";
+    countdownText = "This task is starting now.";
+  } else {
+    const shortLead = formatLeadShort(offsetMinutes);
+    const longLead = formatLeadLong(offsetMinutes);
+    subject = `Starts in ${shortLead}: ${taskTitle}`;
+    badgeText = `Starts in ${shortLead}`;
+    badgeColor = "#4f46e5";
+    countdownText = `Starts in ${longLead}.`;
+  }
 
   const safeTitle = escapeHtml(taskTitle);
   const safeTime = escapeHtml(formattedTime);
+  const safeCountdown = escapeHtml(countdownText);
   const safeUrl = escapeHtml(completeUrl);
 
   const html = `<!doctype html>
@@ -80,8 +108,8 @@ export async function sendReminderEmail({
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
       <tr>
         <td style="padding:24px 28px;">
-          <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${isFollowUp ? "#d97706" : "#4f46e5"};">
-            ${heading}
+          <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${badgeColor};">
+            ${escapeHtml(badgeText)}
           </p>
           <h1 style="margin:0 0 10px;font-size:20px;line-height:1.35;color:#0f172a;">
             ${safeTitle}
@@ -90,7 +118,7 @@ export async function sendReminderEmail({
             Scheduled for <strong>${safeTime}</strong>
           </p>
           <p style="margin:0 0 24px;font-size:14px;color:#64748b;">
-            ${lead}
+            ${safeCountdown}
           </p>
           <a href="${safeUrl}" style="display:inline-block;background-color:#4f46e5;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border-radius:8px;">
             Mark as complete
@@ -99,7 +127,7 @@ export async function sendReminderEmail({
       </tr>
       <tr>
         <td style="padding:14px 28px;background-color:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-          TaskPulse &middot; Clicking the link opens a confirmation page where you can mark this task done.
+          TaskPulse &middot; Opening the link shows a confirmation page; click the button there to mark the task complete.
         </td>
       </tr>
     </table>
@@ -107,10 +135,9 @@ export async function sendReminderEmail({
 </html>`;
 
   const text = [
-    `${heading.toUpperCase()}: ${taskTitle}`,
+    `${badgeText.toUpperCase()}: ${taskTitle}`,
     `Scheduled for: ${formattedTime}`,
-    "",
-    lead,
+    countdownText,
     "",
     `Mark as complete: ${completeUrl}`,
   ].join("\n");

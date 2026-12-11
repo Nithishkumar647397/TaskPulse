@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { syncTaskReminders } from "@/lib/reminders/sync";
+import {
+  syncTaskReminders,
+  type ReminderPreferences,
+} from "@/lib/reminders/sync";
 import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
 import {
   findOrCreateTaskSeries,
@@ -16,7 +19,7 @@ interface CreateTasksLifecycleOptions {
   supabase: SupabaseClient;
   userId: string;
   timezone: string;
-  followUpEnabled: boolean;
+  reminderPreferences: ReminderPreferences;
   items: ValidatedTaskInput[];
   source: TaskSource;
   uploadId?: string | null;
@@ -28,13 +31,13 @@ interface CreateTasksLifecycleOptions {
  * - Resolves/creates task_series for recurring tasks
  * - Inserts all tasks in one atomic DB statement (single transaction)
  * - Recalculates daily_stats for every affected local date
- * - Schedules initial + optional follow-up reminders
+ * - Schedules reminders via the single reminder planner
  */
 export async function createTasksWithLifecycle({
   supabase,
   userId,
   timezone,
-  followUpEnabled,
+  reminderPreferences,
   items,
   source,
   uploadId = null,
@@ -43,7 +46,6 @@ export async function createTasksWithLifecycle({
     return [];
   }
 
-  // Deduplicate series lookups for identical (titleNormalized, recurrence) within the batch
   const seriesCache = new Map<string, string | null>();
   const rowsToInsert: Array<{
     user_id: string;
@@ -121,7 +123,7 @@ export async function createTasksWithLifecycle({
       userId,
       scheduledAtIso: task.scheduled_at,
       status: task.status,
-      followUpEnabled,
+      preferences: reminderPreferences,
     });
   }
 

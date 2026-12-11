@@ -34,6 +34,7 @@ npm install
    - `supabase/migrations/0004_phase5_uploads.sql`
    - `supabase/migrations/0005_uploads_status_check.sql`
    - `supabase/migrations/0006_phase6_coach_cache.sql`
+   - `supabase/migrations/0007_reminder_lead_times.sql`
 3. Verify under **Authentication -> URL Configuration**:
    - **Site URL**: `http://localhost:3000`
    - **Redirect URLs**: `http://localhost:3000/auth/callback`
