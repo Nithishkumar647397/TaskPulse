@@ -36,7 +36,11 @@ export async function POST(request: Request) {
 
     const { data: updatedRows, error: updateError } = await supabaseAdmin
       .from("tasks")
-      .update({ status: "missed" })
+      .update({
+        status: "missed",
+        completed_on_time: false,
+        completed_at: null,
+      })
       .eq("status", "pending")
       .lt("scheduled_at", cutoffUtcIso)
       .select("id, user_id, scheduled_at");

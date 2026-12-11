@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { computeStreaks, type DailyStatEntry } from "@/lib/stats/streaks";
+import { computeDailyStreaks, type DailyStatEntry } from "@/lib/stats/streaks";
 import { getDashboardBoundsUtc, normalizeTimezone } from "@/lib/timezone";
 import type { Task } from "@/types/database";
 
@@ -39,14 +39,17 @@ export async function getUserCurrentStreak(
 ): Promise<number> {
   const { data, error } = await supabase
     .from("daily_stats")
-    .select("date, total_tasks, completed_tasks")
+    .select("date, total_tasks, completed_tasks, completed_on_time_count")
     .eq("user_id", userId);
 
   if (error) {
     throw new Error(`Failed to fetch streak stats: ${error.message}`);
   }
 
-  return computeStreaks((data ?? []) as DailyStatEntry[], timezone).currentStreak;
+  return computeDailyStreaks(
+    (data ?? []) as DailyStatEntry[],
+    timezone,
+  ).currentStreak;
 }
 
 export async function getDashboardTasks(

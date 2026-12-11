@@ -1,8 +1,8 @@
-/** Minimum completed tasks in a user's timezone day to count toward streak */
-export const MIN_TASKS_FOR_STREAK = 1;
+/** Required on-time completion ratio for a local day to qualify toward daily streak */
+export const DAILY_COMPLETION_THRESHOLD = 1.0;
 
-/** Alias kept for clarity across modules */
-export const STREAK_MIN_COMPLETED_TASKS = MIN_TASKS_FOR_STREAK;
+/** Required on-time completion ratio for a Mon-Sun week to qualify toward weekly streak */
+export const WEEKLY_COMPLETION_THRESHOLD = 0.8;
 
 /** Default IANA timezone for new profiles */
 export const DEFAULT_TIMEZONE = "Asia/Kolkata";

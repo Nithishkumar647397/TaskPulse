@@ -169,3 +169,30 @@ export function computeNextOccurrenceUtc(
   }
   return iso;
 }
+
+/**
+ * Returns true if completed_at falls on or before the end of the task's scheduled
+ * local calendar date (23:59:59.999) in the user's timezone.
+ */
+export function isCompletedOnTime(
+  scheduledAtUtcIso: string,
+  completedAtUtcIso: string | null,
+  timezone: string,
+): boolean {
+  if (!completedAtUtcIso) return false;
+  const safeTz = normalizeTimezone(timezone);
+  const scheduledEndOfDay = DateTime.fromISO(scheduledAtUtcIso, {
+    zone: "utc",
+  })
+    .setZone(safeTz)
+    .endOf("day");
+  const completedLocal = DateTime.fromISO(completedAtUtcIso, {
+    zone: "utc",
+  }).setZone(safeTz);
+
+  if (!scheduledEndOfDay.isValid || !completedLocal.isValid) {
+    return false;
+  }
+
+  return completedLocal <= scheduledEndOfDay;
+}

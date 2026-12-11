@@ -325,13 +325,13 @@ export function DashboardClient({
             </div>
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Current Streak
+                Current Daily Streak
               </p>
               <p className="mt-0.5 text-2xl font-bold text-slate-900">
                 {currentStreak} {currentStreak === 1 ? "day" : "days"}
               </p>
               <p className="text-xs text-slate-500">
-                Complete at least 1 task daily to extend it
+                Complete all scheduled tasks on time each day
               </p>
             </div>
           </CardContent>

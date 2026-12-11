@@ -6,7 +6,7 @@ import { lookupCompletionToken } from "@/lib/reminders/token";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
 import { createNextRecurringTaskIfNeeded } from "@/lib/tasks/recurrence";
-import { getLocalDateFromUtcIso } from "@/lib/timezone";
+import { getLocalDateFromUtcIso, isCompletedOnTime } from "@/lib/timezone";
 import type { Task } from "@/types/database";
 
 interface RouteContext {
@@ -74,12 +74,18 @@ export async function POST(request: Request, context: RouteContext) {
 
     const supabaseAdmin = createSupabaseAdminClient();
     const completedAt = DateTime.utc().toISO();
+    const completedOnTime = isCompletedOnTime(
+      lookup.task.scheduled_at,
+      completedAt,
+      lookup.timezone,
+    );
 
     const { data: updatedTask, error: updateError } = await supabaseAdmin
       .from("tasks")
       .update({
         status: "done",
         completed_at: completedAt,
+        completed_on_time: completedOnTime,
       })
       .eq("id", lookup.task.id)
       .neq("status", "done")

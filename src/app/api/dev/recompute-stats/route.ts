@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { computeStreaks } from "@/lib/stats/streaks";
+import {
+  computeDailyStreaks,
+  computeWeeklyStreaks,
+  type DailyStatEntry,
+} from "@/lib/stats/streaks";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { recomputeAllDailyStatsForUser } from "@/lib/tasks/daily-stats";
 import { getUserTimezone } from "@/lib/tasks/queries";
-import type { DailyStat } from "@/types/database";
 
 export async function POST() {
   if (process.env.NODE_ENV !== "development") {
@@ -33,20 +36,19 @@ export async function POST() {
 
     const { data: statsData } = await supabase
       .from("daily_stats")
-      .select("date, total_tasks, completed_tasks")
+      .select("date, total_tasks, completed_tasks, completed_on_time_count")
       .eq("user_id", user.id);
 
-    const streaks = computeStreaks(
-      (statsData ?? []) as Array<
-        Pick<DailyStat, "date" | "total_tasks" | "completed_tasks">
-      >,
-      timezone,
-    );
+    const entries = (statsData ?? []) as DailyStatEntry[];
+    const dailyStreaks = computeDailyStreaks(entries, timezone);
+    const weeklyStreaks = computeWeeklyStreaks(entries, timezone);
 
     return NextResponse.json({
       ...result,
-      currentStreak: streaks.currentStreak,
-      longestStreak: streaks.longestStreak,
+      currentStreak: dailyStreaks.currentStreak,
+      longestStreak: dailyStreaks.longestStreak,
+      currentWeeklyStreak: weeklyStreaks.currentWeeklyStreak,
+      longestWeeklyStreak: weeklyStreaks.longestWeeklyStreak,
     });
   } catch (err) {
     const message =

@@ -1,15 +1,24 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DateTime } from "luxon";
-import { MIN_TASKS_FOR_STREAK } from "@/lib/constants";
-import { computeStreaks, type DailyStatEntry } from "@/lib/stats/streaks";
+import {
+  classifyDayStatus,
+  computeDailyStreaks,
+  computeSeriesStreaks,
+  computeWeeklyStreaks,
+  type DailyStatEntry,
+  type DayStreakStatus,
+  type SeriesStreakSummary,
+  type SeriesTaskInput,
+} from "@/lib/stats/streaks";
 import { normalizeTimezone } from "@/lib/timezone";
+import type { TaskSeries } from "@/types/database";
 
 export type HeatmapLevel = "none" | "low" | "medium" | "high";
 
 export interface HeatmapDay {
   date: string;
   label: string;
-  completed: number;
+  completedOnTime: number;
   total: number;
   level: HeatmapLevel;
   isFuture: boolean;
@@ -18,7 +27,7 @@ export interface HeatmapDay {
 export interface WeeklyBarPoint {
   weekStart: string;
   label: string;
-  completed: number;
+  completedOnTime: number;
   total: number;
   percentage: number;
 }
@@ -27,24 +36,21 @@ export interface SevenDayItem {
   date: string;
   dayShort: string;
   dayNum: string;
-  completed: number;
+  completedOnTime: number;
   total: number;
-  qualified: boolean;
+  status: DayStreakStatus;
   isToday: boolean;
 }
 
 export interface TrackerSummary {
   timezone: string;
   hasAnyData: boolean;
-  currentStreak: number;
-  longestStreak: number;
-  thisWeekCompleted: number;
-  thisWeekTotal: number;
-  thisWeekRate: number;
-  thisMonthCompleted: number;
-  thisMonthTotal: number;
-  thisMonthRate: number;
+  currentDailyStreak: number;
+  longestDailyStreak: number;
+  currentWeeklyStreak: number;
+  longestWeeklyStreak: number;
   last7Days: SevenDayItem[];
+  taskStreaks: SeriesStreakSummary[];
   heatmapWeeks: HeatmapDay[][];
   weeklyBars: WeeklyBarPoint[];
 }
@@ -54,10 +60,10 @@ function safeRate(completed: number, total: number): number {
   return Math.round((completed / total) * 100);
 }
 
-function getHeatmapLevel(completed: number): HeatmapLevel {
-  if (completed <= 0) return "none";
-  if (completed === 1) return "low";
-  if (completed <= 3) return "medium";
+function getHeatmapLevel(completedOnTime: number): HeatmapLevel {
+  if (completedOnTime <= 0) return "none";
+  if (completedOnTime === 1) return "low";
+  if (completedOnTime <= 3) return "medium";
   return "high";
 }
 
@@ -68,58 +74,71 @@ export async function getTrackerSummary(
 ): Promise<TrackerSummary> {
   const safeTz = normalizeTimezone(timezone);
 
-  const { data, error } = await supabase
-    .from("daily_stats")
-    .select("date, total_tasks, completed_tasks")
-    .eq("user_id", userId)
-    .order("date", { ascending: true });
+  const [
+    { data: statsData, error: statsError },
+    { data: seriesData, error: seriesError },
+    { data: seriesTasksData, error: seriesTasksError },
+  ] = await Promise.all([
+    supabase
+      .from("daily_stats")
+      .select("date, total_tasks, completed_tasks, completed_on_time_count")
+      .eq("user_id", userId)
+      .order("date", { ascending: true }),
+    supabase
+      .from("task_series")
+      .select("id, title_normalized, recurrence")
+      .eq("user_id", userId),
+    supabase
+      .from("tasks")
+      .select(
+        "id, series_id, title, scheduled_at, status, completed_on_time, created_at",
+      )
+      .eq("user_id", userId)
+      .not("series_id", "is", null)
+      .order("scheduled_at", { ascending: true }),
+  ]);
 
-  if (error) {
-    throw new Error(`Failed to load daily_stats: ${error.message}`);
+  if (statsError) {
+    throw new Error(`Failed to load daily_stats: ${statsError.message}`);
+  }
+  if (seriesError) {
+    throw new Error(`Failed to load task_series: ${seriesError.message}`);
+  }
+  if (seriesTasksError) {
+    throw new Error(
+      `Failed to load recurring tasks: ${seriesTasksError.message}`,
+    );
   }
 
-  const rows = (data ?? []) as DailyStatEntry[];
+  const rows = (statsData ?? []) as DailyStatEntry[];
   const byDate = new Map<string, DailyStatEntry>();
+  let hasAnyData = false;
+
   for (const row of rows) {
     byDate.set(row.date, row);
+    if (
+      row.total_tasks > 0 ||
+      row.completed_tasks > 0 ||
+      row.completed_on_time_count > 0
+    ) {
+      hasAnyData = true;
+    }
   }
 
   const nowLocal = DateTime.now().setZone(safeTz);
   const todayDt = nowLocal.startOf("day");
   const todayIso = todayDt.toISODate() ?? "1970-01-01";
-
-  const streaks = computeStreaks(rows, safeTz, todayIso);
-
-  // This week (Monday..Sunday in user's timezone via Luxon ISO week)
   const thisWeekStart = todayDt.startOf("week");
-  const thisWeekEnd = thisWeekStart.plus({ days: 7 });
-  const thisWeekStartIso = thisWeekStart.toISODate() ?? "";
-  const thisWeekEndIso = thisWeekEnd.toISODate() ?? "";
 
-  // This month in user's timezone
-  const thisMonthStartIso = todayDt.startOf("month").toISODate() ?? "";
-  const nextMonthStartIso =
-    todayDt.startOf("month").plus({ months: 1 }).toISODate() ?? "";
-
-  let thisWeekCompleted = 0;
-  let thisWeekTotal = 0;
-  let thisMonthCompleted = 0;
-  let thisMonthTotal = 0;
-  let hasAnyData = false;
-
-  for (const row of rows) {
-    if (row.total_tasks > 0 || row.completed_tasks > 0) {
-      hasAnyData = true;
-    }
-    if (row.date >= thisWeekStartIso && row.date < thisWeekEndIso) {
-      thisWeekCompleted += row.completed_tasks;
-      thisWeekTotal += row.total_tasks;
-    }
-    if (row.date >= thisMonthStartIso && row.date < nextMonthStartIso) {
-      thisMonthCompleted += row.completed_tasks;
-      thisMonthTotal += row.total_tasks;
-    }
-  }
+  const dailyStreaks = computeDailyStreaks(rows, safeTz, todayIso);
+  const weeklyStreaks = computeWeeklyStreaks(rows, safeTz, todayIso);
+  const taskStreaks = computeSeriesStreaks(
+    (seriesData ?? []) as Array<
+      Pick<TaskSeries, "id" | "title_normalized" | "recurrence">
+    >,
+    (seriesTasksData ?? []) as SeriesTaskInput[],
+    safeTz,
+  );
 
   // Last 7 days strip (oldest -> today)
   const last7Days: SevenDayItem[] = [];
@@ -127,15 +146,16 @@ export async function getTrackerSummary(
     const dt = todayDt.minus({ days: offset });
     const iso = dt.toISODate() ?? "";
     const entry = byDate.get(iso);
-    const completed = entry?.completed_tasks ?? 0;
+    const completedOnTime = entry?.completed_on_time_count ?? 0;
     const total = entry?.total_tasks ?? 0;
+
     last7Days.push({
       date: iso,
       dayShort: dt.toFormat("ccc"),
       dayNum: dt.toFormat("d"),
-      completed,
+      completedOnTime,
       total,
-      qualified: completed >= MIN_TASKS_FOR_STREAK,
+      status: classifyDayStatus(entry, iso, todayIso),
       isToday: iso === todayIso,
     });
   }
@@ -152,15 +172,15 @@ export async function getTrackerSummary(
       const iso = dayDt.toISODate() ?? "";
       const isFuture = iso > todayIso;
       const entry = byDate.get(iso);
-      const completed = entry?.completed_tasks ?? 0;
+      const completedOnTime = entry?.completed_on_time_count ?? 0;
       const total = entry?.total_tasks ?? 0;
 
       weekDays.push({
         date: iso,
         label: dayDt.toFormat("ccc, LLL d, yyyy"),
-        completed,
+        completedOnTime,
         total,
-        level: isFuture ? "none" : getHeatmapLevel(completed),
+        level: isFuture ? "none" : getHeatmapLevel(completedOnTime),
         isFuture,
       });
     }
@@ -177,11 +197,11 @@ export async function getTrackerSummary(
     const wStartIso = wStart.toISODate() ?? "";
     const wEndIso = wEnd.toISODate() ?? "";
 
-    let completed = 0;
+    let completedOnTime = 0;
     let total = 0;
     for (const row of rows) {
       if (row.date >= wStartIso && row.date < wEndIso) {
-        completed += row.completed_tasks;
+        completedOnTime += row.completed_on_time_count;
         total += row.total_tasks;
       }
     }
@@ -189,24 +209,21 @@ export async function getTrackerSummary(
     weeklyBars.push({
       weekStart: wStartIso,
       label: wStart.toFormat("MMM d"),
-      completed,
+      completedOnTime,
       total,
-      percentage: safeRate(completed, total),
+      percentage: safeRate(completedOnTime, total),
     });
   }
 
   return {
     timezone: safeTz,
     hasAnyData,
-    currentStreak: streaks.currentStreak,
-    longestStreak: streaks.longestStreak,
-    thisWeekCompleted,
-    thisWeekTotal,
-    thisWeekRate: safeRate(thisWeekCompleted, thisWeekTotal),
-    thisMonthCompleted,
-    thisMonthTotal,
-    thisMonthRate: safeRate(thisMonthCompleted, thisMonthTotal),
+    currentDailyStreak: dailyStreaks.currentStreak,
+    longestDailyStreak: dailyStreaks.longestStreak,
+    currentWeeklyStreak: weeklyStreaks.currentWeeklyStreak,
+    longestWeeklyStreak: weeklyStreaks.longestWeeklyStreak,
     last7Days,
+    taskStreaks,
     heatmapWeeks,
     weeklyBars,
   };

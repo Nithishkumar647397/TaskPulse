@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncTaskReminders } from "@/lib/reminders/sync";
 import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
+import { findOrCreateTaskSeries } from "@/lib/tasks/series";
 import {
   computeNextOccurrenceUtc,
   getLocalDateFromUtcIso,
@@ -9,8 +10,7 @@ import type { Task } from "@/types/database";
 
 /**
  * Generates the next pending occurrence for a daily/weekly task when marked done,
- * updates daily_stats, and schedules reminders for the new occurrence.
- * Guards against duplicates using parent_task_id check + unique DB index.
+ * keeping the same series_id, updating daily_stats, and scheduling reminders.
  */
 export async function createNextRecurringTaskIfNeeded(
   supabase: SupabaseClient,
@@ -36,6 +36,15 @@ export async function createNextRecurringTaskIfNeeded(
     return null;
   }
 
+  const seriesId =
+    completedTask.series_id ??
+    (await findOrCreateTaskSeries(
+      supabase,
+      completedTask.user_id,
+      completedTask.title,
+      completedTask.recurrence,
+    ));
+
   const nextScheduledAt = computeNextOccurrenceUtc(
     completedTask.scheduled_at,
     completedTask.recurrence,
@@ -48,12 +57,14 @@ export async function createNextRecurringTaskIfNeeded(
       user_id: completedTask.user_id,
       upload_id: completedTask.upload_id,
       parent_task_id: completedTask.id,
+      series_id: seriesId,
       title: completedTask.title,
       notes: completedTask.notes,
       scheduled_at: nextScheduledAt,
       recurrence: completedTask.recurrence,
       status: "pending",
       completed_at: null,
+      completed_on_time: false,
       source: completedTask.source,
     })
     .select("*")

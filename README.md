@@ -27,6 +27,7 @@ npm install
 2. Open **SQL Editor** in your Supabase dashboard and run the migration files in order:
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_phase2_recurrence.sql`
+   - `supabase/migrations/0003_streak_rework.sql`
 3. Verify under **Authentication -> URL Configuration**:
    - **Site URL**: `http://localhost:3000`
    - **Redirect URLs**: `http://localhost:3000/auth/callback`

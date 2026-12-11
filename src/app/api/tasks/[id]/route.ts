@@ -12,8 +12,10 @@ import {
   getUserTimezone,
 } from "@/lib/tasks/queries";
 import { createNextRecurringTaskIfNeeded } from "@/lib/tasks/recurrence";
+import { findOrCreateTaskSeries } from "@/lib/tasks/series";
 import {
   getLocalDateFromUtcIso,
+  isCompletedOnTime,
   localDateTimeToUtcIso,
 } from "@/lib/timezone";
 import {
@@ -95,12 +97,17 @@ export async function PATCH(request: Request, context: RouteContext) {
       const nextStatus = parsedToggle.data.status;
       const completedAt =
         nextStatus === "done" ? DateTime.utc().toISO() : null;
+      const completedOnTime =
+        nextStatus === "done"
+          ? isCompletedOnTime(existing.scheduled_at, completedAt, timezone)
+          : false;
 
       const { data: updated, error: updateError } = await supabase
         .from("tasks")
         .update({
           status: nextStatus,
           completed_at: completedAt,
+          completed_on_time: completedOnTime,
         })
         .eq("id", id)
         .eq("user_id", user.id)
@@ -168,6 +175,18 @@ export async function PATCH(request: Request, context: RouteContext) {
       timezone,
     );
 
+    const nextSeriesId = await findOrCreateTaskSeries(
+      supabase,
+      user.id,
+      parsedEdit.data.title,
+      parsedEdit.data.recurrence,
+    );
+
+    const nextCompletedOnTime =
+      existing.status === "done"
+        ? isCompletedOnTime(newScheduledAt, existing.completed_at, timezone)
+        : false;
+
     const { data: updated, error: updateError } = await supabase
       .from("tasks")
       .update({
@@ -175,6 +194,8 @@ export async function PATCH(request: Request, context: RouteContext) {
         notes: parsedEdit.data.notes,
         scheduled_at: newScheduledAt,
         recurrence: parsedEdit.data.recurrence,
+        series_id: nextSeriesId,
+        completed_on_time: nextCompletedOnTime,
       })
       .eq("id", id)
       .eq("user_id", user.id)

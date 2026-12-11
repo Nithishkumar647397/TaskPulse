@@ -1,16 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getLocalDateFromUtcIso, getLocalDayBoundsUtc } from "@/lib/timezone";
+import {
+  getLocalDateFromUtcIso,
+  getLocalDayBoundsUtc,
+  isCompletedOnTime,
+} from "@/lib/timezone";
 import type { DailyStat, TaskStatus } from "@/types/database";
 
 interface TaskStatusRow {
   id: string;
   status: TaskStatus;
+  completed_on_time: boolean;
 }
 
 interface TaskFullStatsRow {
   id: string;
   scheduled_at: string;
   status: TaskStatus;
+  completed_at: string | null;
+  completed_on_time: boolean;
 }
 
 export interface RecomputeStatsResult {
@@ -21,7 +28,7 @@ export interface RecomputeStatsResult {
 
 /**
  * Single source of truth for updating daily_stats for a given user & local calendar date.
- * Queries tasks scheduled within [dayStart, dayEnd) in the user's timezone and upserts daily_stats.
+ * Tracks total_tasks, completed_tasks, and completed_on_time_count.
  */
 export async function recalculateDailyStats(
   supabase: SupabaseClient,
@@ -33,7 +40,7 @@ export async function recalculateDailyStats(
 
   const { data, error: fetchError } = await supabase
     .from("tasks")
-    .select("id, status")
+    .select("id, status, completed_on_time")
     .eq("user_id", userId)
     .gte("scheduled_at", startUtcIso)
     .lt("scheduled_at", endUtcIso);
@@ -45,6 +52,9 @@ export async function recalculateDailyStats(
   const rows = (data ?? []) as TaskStatusRow[];
   const totalTasks = rows.length;
   const completedTasks = rows.filter((row) => row.status === "done").length;
+  const completedOnTimeCount = rows.filter(
+    (row) => row.status === "done" && row.completed_on_time,
+  ).length;
 
   const { error: upsertError } = await supabase.from("daily_stats").upsert(
     {
@@ -52,6 +62,7 @@ export async function recalculateDailyStats(
       date: localDate,
       total_tasks: totalTasks,
       completed_tasks: completedTasks,
+      completed_on_time_count: completedOnTimeCount,
     },
     { onConflict: "user_id,date" },
   );
@@ -62,8 +73,8 @@ export async function recalculateDailyStats(
 }
 
 /**
- * Recomputes all daily_stats rows for a user directly from their tasks table
- * in the user's profile timezone (runs under the caller's Supabase client / RLS).
+ * Recomputes all daily_stats rows (including completed_on_time_count) for a user
+ * directly from their tasks table in the user's profile timezone (runs under RLS).
  */
 export async function recomputeAllDailyStatsForUser(
   supabase: SupabaseClient,
@@ -74,11 +85,13 @@ export async function recomputeAllDailyStatsForUser(
     await Promise.all([
       supabase
         .from("tasks")
-        .select("id, scheduled_at, status")
+        .select("id, scheduled_at, status, completed_at, completed_on_time")
         .eq("user_id", userId),
       supabase
         .from("daily_stats")
-        .select("user_id, date, total_tasks, completed_tasks")
+        .select(
+          "user_id, date, total_tasks, completed_tasks, completed_on_time_count",
+        )
         .eq("user_id", userId),
     ]);
 
@@ -89,13 +102,27 @@ export async function recomputeAllDailyStatsForUser(
     throw new Error(`Failed to read daily_stats: ${existingError.message}`);
   }
 
-  const countsByDate = new Map<string, { total: number; completed: number }>();
+  const countsByDate = new Map<
+    string,
+    { total: number; completed: number; onTime: number }
+  >();
+
   for (const task of (tasksData ?? []) as TaskFullStatsRow[]) {
     const localDate = getLocalDateFromUtcIso(task.scheduled_at, timezone);
-    const current = countsByDate.get(localDate) ?? { total: 0, completed: 0 };
+    const current = countsByDate.get(localDate) ?? {
+      total: 0,
+      completed: 0,
+      onTime: 0,
+    };
     current.total += 1;
     if (task.status === "done") {
       current.completed += 1;
+      const onTime = task.completed_at
+        ? isCompletedOnTime(task.scheduled_at, task.completed_at, timezone)
+        : task.completed_on_time;
+      if (onTime) {
+        current.onTime += 1;
+      }
     }
     countsByDate.set(localDate, current);
   }
@@ -117,13 +144,18 @@ export async function recomputeAllDailyStatsForUser(
   let changedRows = 0;
 
   for (const date of allDates) {
-    const computed = countsByDate.get(date) ?? { total: 0, completed: 0 };
+    const computed = countsByDate.get(date) ?? {
+      total: 0,
+      completed: 0,
+      onTime: 0,
+    };
     const existing = existingByDate.get(date);
 
     if (
       !existing ||
       existing.total_tasks !== computed.total ||
-      existing.completed_tasks !== computed.completed
+      existing.completed_tasks !== computed.completed ||
+      existing.completed_on_time_count !== computed.onTime
     ) {
       changedRows += 1;
     }
@@ -133,6 +165,7 @@ export async function recomputeAllDailyStatsForUser(
       date,
       total_tasks: computed.total,
       completed_tasks: computed.completed,
+      completed_on_time_count: computed.onTime,
     });
   }
 

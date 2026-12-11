@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
-import { syncTaskReminders } from "@/lib/reminders/sync";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
+import { createTasksWithLifecycle } from "@/lib/tasks/create";
 import {
   getDashboardTasks,
+  getUserCurrentStreak,
   getUserTaskPreferences,
   getUserTimezone,
 } from "@/lib/tasks/queries";
-import {
-  getLocalDateFromUtcIso,
-  localDateTimeToUtcIso,
-} from "@/lib/timezone";
 import { createTaskSchema } from "@/lib/validations/task";
-import type { Task } from "@/types/database";
 
 export async function GET() {
   try {
@@ -72,45 +67,23 @@ export async function POST(request: Request) {
       supabase,
       user.id,
     );
-    const scheduledAtUtc = localDateTimeToUtcIso(
-      parsed.data.date,
-      parsed.data.time,
+
+    const [created] = await createTasksWithLifecycle({
+      supabase,
+      userId: user.id,
+      timezone,
+      followUpEnabled: followUpReminderEnabled,
+      items: [parsed.data],
+      source: "manual",
+    });
+
+    const currentStreak = await getUserCurrentStreak(
+      supabase,
+      user.id,
       timezone,
     );
 
-    const { data: created, error: insertError } = await supabase
-      .from("tasks")
-      .insert({
-        user_id: user.id,
-        title: parsed.data.title,
-        notes: parsed.data.notes,
-        scheduled_at: scheduledAtUtc,
-        recurrence: parsed.data.recurrence,
-        status: "pending",
-        source: "manual",
-      })
-      .select("*")
-      .single<Task>();
-
-    if (insertError || !created) {
-      return NextResponse.json(
-        { error: insertError?.message ?? "Failed to create task." },
-        { status: 500 },
-      );
-    }
-
-    const localDate = getLocalDateFromUtcIso(created.scheduled_at, timezone);
-    await recalculateDailyStats(supabase, user.id, localDate, timezone);
-
-    await syncTaskReminders({
-      taskId: created.id,
-      userId: user.id,
-      scheduledAtIso: created.scheduled_at,
-      status: created.status,
-      followUpEnabled: followUpReminderEnabled,
-    });
-
-    return NextResponse.json({ task: created }, { status: 201 });
+    return NextResponse.json({ task: created, currentStreak }, { status: 201 });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unexpected server error.";

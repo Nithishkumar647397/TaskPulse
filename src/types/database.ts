@@ -2,7 +2,14 @@ export type TaskRecurrence = "none" | "daily" | "weekly";
 export type TaskStatus = "pending" | "done" | "missed";
 export type TaskSource = "manual" | "upload";
 export type ReminderKind = "initial" | "follow_up";
-export type UploadStatus = "pending" | "extracted" | "confirmed" | "failed";
+export type UploadStatus =
+  | "pending"
+  | "processing"
+  | "review"
+  | "extracted"
+  | "confirmed"
+  | "cancelled"
+  | "failed";
 
 export interface Profile {
   id: string;
@@ -21,6 +28,15 @@ export interface UploadRecord {
   file_name: string;
   file_type: string;
   status: UploadStatus;
+  tasks_created: number;
+  created_at: string;
+}
+
+export interface TaskSeries {
+  id: string;
+  user_id: string;
+  title_normalized: string;
+  recurrence: Exclude<TaskRecurrence, "none">;
   created_at: string;
 }
 
@@ -29,12 +45,14 @@ export interface Task {
   user_id: string;
   upload_id: string | null;
   parent_task_id: string | null;
+  series_id: string | null;
   title: string;
   notes: string | null;
   scheduled_at: string;
   recurrence: TaskRecurrence;
   status: TaskStatus;
   completed_at: string | null;
+  completed_on_time: boolean;
   source: TaskSource;
   created_at: string;
 }
@@ -62,6 +80,7 @@ export interface DailyStat {
   date: string;
   total_tasks: number;
   completed_tasks: number;
+  completed_on_time_count: number;
 }
 
 export interface CoachCache {

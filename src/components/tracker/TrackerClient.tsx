@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   Award,
   BarChart3,
-  Calendar,
+  CalendarRange,
   Check,
-  CheckCircle2,
+  Circle,
   Flame,
-  TrendingUp,
+  Minus,
+  Repeat,
+  Trophy,
   X,
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
@@ -43,116 +45,266 @@ export function TrackerClient({ summary }: TrackerClientProps) {
           Personal Tracker
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Streaks, daily consistency, and completion rates in your timezone (
-          {summary.timezone}).
+          Daily (100% on-time), weekly (80%+ on-time), and recurring task
+          streaks in {summary.timezone}.
         </p>
       </div>
 
       {!summary.hasAnyData && (
         <Alert variant="info" title="Welcome to your Personal Tracker">
-          You don&apos;t have any tracked task history yet. Add and complete a
-          task on your{" "}
+          You don&apos;t have any tracked task history yet. Add and complete
+          your scheduled tasks on time from your{" "}
           <Link href="/dashboard" className="font-semibold underline">
             Dashboard
           </Link>{" "}
-          to start building your streak and lighting up your activity heatmap.
+          to build your daily, weekly, and recurring task streaks.
         </Alert>
       )}
 
-      {/* Summary Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      {/* 4 Streak Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           icon={Flame}
           iconColor="bg-amber-50 text-amber-600"
-          label="Current Streak"
-          value={`${summary.currentStreak} ${summary.currentStreak === 1 ? "day" : "days"}`}
-          hint="Consecutive active days"
+          label="Current Daily Streak"
+          value={`${summary.currentDailyStreak} ${summary.currentDailyStreak === 1 ? "day" : "days"}`}
+          hint="100% of scheduled tasks on time"
         />
         <MetricCard
           icon={Award}
           iconColor="bg-indigo-50 text-indigo-600"
-          label="Longest Streak"
-          value={`${summary.longestStreak} ${summary.longestStreak === 1 ? "day" : "days"}`}
-          hint="All-time personal best"
+          label="Longest Daily Streak"
+          value={`${summary.longestDailyStreak} ${summary.longestDailyStreak === 1 ? "day" : "days"}`}
+          hint="Best daily run"
         />
         <MetricCard
-          icon={CheckCircle2}
+          icon={CalendarRange}
           iconColor="bg-emerald-50 text-emerald-600"
-          label="Done This Week"
-          value={String(summary.thisWeekCompleted)}
-          hint={`of ${summary.thisWeekTotal} scheduled`}
+          label="Current Weekly Streak"
+          value={`${summary.currentWeeklyStreak} ${summary.currentWeeklyStreak === 1 ? "week" : "weeks"}`}
+          hint="80%+ completed on time (Mon–Sun)"
         />
         <MetricCard
-          icon={TrendingUp}
-          iconColor="bg-sky-50 text-sky-600"
-          label="Week Rate"
-          value={`${summary.thisWeekRate}%`}
-          hint={
-            summary.thisWeekTotal === 0
-              ? "No tasks scheduled yet"
-              : `${summary.thisWeekCompleted}/${summary.thisWeekTotal} completed`
-          }
-        />
-        <MetricCard
-          icon={Calendar}
+          icon={Trophy}
           iconColor="bg-violet-50 text-violet-600"
-          label="Month Rate"
-          value={`${summary.thisMonthRate}%`}
-          hint={
-            summary.thisMonthTotal === 0
-              ? "No tasks scheduled yet"
-              : `${summary.thisMonthCompleted}/${summary.thisMonthTotal} completed`
-          }
+          label="Longest Weekly Streak"
+          value={`${summary.longestWeeklyStreak} ${summary.longestWeeklyStreak === 1 ? "week" : "weeks"}`}
+          hint="Best weekly run"
         />
       </div>
 
       {/* Last 7 Days Strip */}
       <Card>
-        <CardHeader>
-          <h2 className="text-base font-semibold text-slate-900">
-            Last 7 Days
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Days with at least 1 completed task earn a check.
-          </p>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Last 7 Days
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Every scheduled task for a day must be finished on time to qualify.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <Check className="h-2.5 w-2.5 stroke-[2.5]" />
+              </span>
+              Qualifying
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                <X className="h-2.5 w-2.5 stroke-[2.5]" />
+              </span>
+              Broken
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                <Minus className="h-2.5 w-2.5" />
+              </span>
+              Neutral (0)
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-indigo-400 text-indigo-600">
+                <Circle className="h-2 w-2" />
+              </span>
+              In progress
+            </span>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-7 gap-2">
-            {summary.last7Days.map((day) => (
-              <div
-                key={day.date}
-                title={`${day.date}: ${day.completed}/${day.total} completed`}
-                className={`flex flex-col items-center rounded-xl border p-2.5 text-center ${
-                  day.isToday
-                    ? "border-indigo-300 bg-indigo-50/40"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <span className="text-[11px] font-medium text-slate-500">
-                  {day.dayShort}
-                </span>
-                <span className="text-xs font-semibold text-slate-800">
-                  {day.dayNum}
-                </span>
+            {summary.last7Days.map((day) => {
+              const badge =
+                day.status === "qualifying"
+                  ? {
+                      className: "bg-emerald-100 text-emerald-700",
+                      icon: (
+                        <Check
+                          className="h-4 w-4 stroke-[2.5]"
+                          aria-label="Qualifying day"
+                        />
+                      ),
+                    }
+                  : day.status === "broken"
+                    ? {
+                        className: "bg-rose-100 text-rose-600",
+                        icon: (
+                          <X
+                            className="h-4 w-4 stroke-[2.5]"
+                            aria-label="Broken day"
+                          />
+                        ),
+                      }
+                    : day.status === "in_progress"
+                      ? {
+                          className:
+                            "border-2 border-indigo-400 bg-white text-indigo-600",
+                          icon: (
+                            <Circle
+                              className="h-2.5 w-2.5"
+                              aria-label="In progress today"
+                            />
+                          ),
+                        }
+                      : {
+                          className: "bg-slate-100 text-slate-400",
+                          icon: (
+                            <Minus
+                              className="h-4 w-4"
+                              aria-label="Neutral day (no tasks)"
+                            />
+                          ),
+                        };
+
+              return (
                 <div
-                  className={`mt-2 flex h-7 w-7 items-center justify-center rounded-full ${
-                    day.qualified
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-slate-100 text-slate-400"
+                  key={day.date}
+                  title={`${day.date}: ${day.completedOnTime}/${day.total} on time (${day.status.replace("_", " ")})`}
+                  className={`flex flex-col items-center rounded-xl border p-2.5 text-center ${
+                    day.isToday
+                      ? "border-indigo-300 bg-indigo-50/40"
+                      : "border-slate-200 bg-white"
                   }`}
                 >
-                  {day.qualified ? (
-                    <Check className="h-4 w-4 stroke-[2.5]" aria-label="Completed" />
-                  ) : (
-                    <X className="h-3.5 w-3.5" aria-label="No completions" />
-                  )}
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {day.dayShort}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-800">
+                    {day.dayNum}
+                  </span>
+                  <div
+                    className={`mt-2 flex h-7 w-7 items-center justify-center rounded-full ${badge.className}`}
+                  >
+                    {badge.icon}
+                  </div>
+                  <span className="mt-1.5 text-[11px] font-medium text-slate-600">
+                    {day.completedOnTime}/{day.total}
+                  </span>
                 </div>
-                <span className="mt-1 text-[10px] text-slate-500">
-                  {day.completed}/{day.total}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Task Streaks (Recurring Series) */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <Repeat className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-slate-900">
+              Task Streaks
+            </h2>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Consecutive on-time completions per recurring task series (last 10
+            occurrences shown).
+          </p>
+        </CardHeader>
+        <CardContent>
+          {summary.taskStreaks.length === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500">
+              No recurring tasks yet. Create a <strong>Daily</strong> or{" "}
+              <strong>Weekly</strong> task on your{" "}
+              <Link
+                href="/dashboard"
+                className="font-medium text-indigo-600 hover:underline"
+              >
+                Dashboard
+              </Link>{" "}
+              to track a per-task streak.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {summary.taskStreaks.map((series) => (
+                <div
+                  key={series.seriesId}
+                  className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900 truncate">
+                        {series.title}
+                      </p>
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium capitalize text-indigo-700">
+                        {series.recurrence}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Current streak:{" "}
+                      <strong className="text-slate-800">
+                        {series.currentStreak}
+                      </strong>{" "}
+                      &middot; Best:{" "}
+                      <strong className="text-slate-800">
+                        {series.bestStreak}
+                      </strong>
+                    </p>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1.5 overflow-x-auto"
+                    aria-label={`Last 10 occurrences for ${series.title}`}
+                  >
+                    {series.last10Occurrences.map((occ) => {
+                      const titleText = `${occ.localDate}: ${occ.status}`;
+                      if (occ.status === "done") {
+                        return (
+                          <span
+                            key={occ.id}
+                            title={titleText}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"
+                          >
+                            <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                          </span>
+                        );
+                      }
+                      if (occ.status === "missed") {
+                        return (
+                          <span
+                            key={occ.id}
+                            title={titleText}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600"
+                          >
+                            <X className="h-3.5 w-3.5 stroke-[2.5]" />
+                          </span>
+                        );
+                      }
+                      return (
+                        <span
+                          key={occ.id}
+                          title={titleText}
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-dashed border-slate-300 bg-slate-50 text-slate-400"
+                        >
+                          <Circle className="h-2.5 w-2.5" />
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -164,7 +316,8 @@ export function TrackerClient({ summary }: TrackerClientProps) {
               12-Week Activity Heatmap
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Hover or tap any square to inspect completed vs. scheduled tasks.
+              Hover or tap any square to inspect on-time completions vs.
+              scheduled tasks.
             </p>
           </div>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -193,7 +346,7 @@ export function TrackerClient({ summary }: TrackerClientProps) {
                     {week.map((day) => {
                       const tooltip = day.isFuture
                         ? `${day.label} (upcoming)`
-                        : `${day.label}: ${day.completed} completed / ${day.total} total`;
+                        : `${day.label}: ${day.completedOnTime} on time / ${day.total} total`;
 
                       return (
                         <button
@@ -223,8 +376,8 @@ export function TrackerClient({ summary }: TrackerClientProps) {
             {selectedDay ? (
               <span>
                 <strong className="text-slate-900">{selectedDay.label}:</strong>{" "}
-                {selectedDay.completed} completed out of {selectedDay.total}{" "}
-                scheduled
+                {selectedDay.completedOnTime} completed on time out of{" "}
+                {selectedDay.total} scheduled
               </span>
             ) : (
               <span>
@@ -241,11 +394,11 @@ export function TrackerClient({ summary }: TrackerClientProps) {
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-indigo-600" aria-hidden="true" />
             <h2 className="text-base font-semibold text-slate-900">
-              Weekly Completion Rate (Last 8 Weeks)
+              Weekly On-Time Rate (Last 8 Weeks)
             </h2>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Percentage of scheduled tasks completed each week.
+            80% or higher qualifies a week toward your weekly streak.
           </p>
         </CardHeader>
         <CardContent>
@@ -256,7 +409,7 @@ export function TrackerClient({ summary }: TrackerClientProps) {
               return (
                 <div
                   key={week.weekStart}
-                  title={`Week of ${week.label}: ${week.percentage}% (${week.completed}/${week.total})`}
+                  title={`Week of ${week.label}: ${week.percentage}% (${week.completedOnTime}/${week.total})`}
                   className="flex flex-col items-center gap-2"
                 >
                   <span className="text-[11px] font-semibold text-slate-700">
@@ -281,7 +434,7 @@ export function TrackerClient({ summary }: TrackerClientProps) {
                       {week.label}
                     </p>
                     <p className="text-[10px] text-slate-400">
-                      {week.completed}/{week.total}
+                      {week.completedOnTime}/{week.total}
                     </p>
                   </div>
                 </div>
