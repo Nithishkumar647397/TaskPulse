@@ -7,7 +7,173 @@ import {
 } from "@/lib/validations/upload";
 
 export const MAX_EXTRACTED_TASKS = 200;
-const GEMINI_MODEL = "gemini-2.5-flash";
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+let hasWarnedKeyFormat = false;
+
+function redactSecrets(text: string): string {
+  const configuredKey = process.env.GEMINI_API_KEY?.trim();
+  let safe = text;
+  if (configuredKey && configuredKey.length > 4) {
+    safe = safe.replaceAll(configuredKey, "[REDACTED_KEY]");
+  }
+  safe = safe.replace(/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]");
+  safe = safe.replace(/AQ\.[0-9A-Za-z._-]{10,}/g, "[REDACTED_KEY]");
+  return safe;
+}
+
+if (typeof window === "undefined") {
+  const startupKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+  if (!startupKey) {
+    console.warn(
+      "[uploads/gemini] Startup check: GEMINI_API_KEY is missing in environment.",
+    );
+  } else if (!startupKey.startsWith("AIza")) {
+    hasWarnedKeyFormat = true;
+    console.warn(
+      "[uploads/gemini] Startup check: GEMINI_API_KEY does not start with 'AIza' (expected a Google AI Studio key).",
+    );
+  }
+}
+
+export class AiServiceError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(message: string, statusCode = 502, code = "GEMINI_ERROR") {
+    super(message);
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+/**
+ * Fails fast if GEMINI_API_KEY is missing and warns if it doesn't start with "AIza".
+ * Never logs or returns the key value.
+ */
+export function assertGeminiConfig(): string {
+  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+  if (!apiKey) {
+    console.error("[uploads/gemini] Configuration error: GEMINI_API_KEY is missing.");
+    throw new AiServiceError(
+      "Gemini API key missing. Set GEMINI_API_KEY in .env.local or add tasks manually.",
+      503,
+      "GEMINI_KEY_MISSING",
+    );
+  }
+
+  if (!apiKey.startsWith("AIza") && !hasWarnedKeyFormat) {
+    hasWarnedKeyFormat = true;
+    console.warn(
+      "[uploads/gemini] Configuration warning: GEMINI_API_KEY does not start with 'AIza'. Ensure you are using an AI Studio API key.",
+    );
+  }
+
+  return apiKey;
+}
+
+interface ErrorShape {
+  status?: unknown;
+  statusCode?: unknown;
+  code?: unknown;
+  message?: unknown;
+  stack?: unknown;
+}
+
+function classifyGeminiError(err: unknown): AiServiceError {
+  const shape = (typeof err === "object" && err !== null ? err : {}) as ErrorShape;
+  const rawStatus =
+    typeof shape.status === "number"
+      ? shape.status
+      : typeof shape.statusCode === "number"
+        ? shape.statusCode
+        : undefined;
+  const rawCode =
+    typeof shape.code === "string" || typeof shape.code === "number"
+      ? String(shape.code)
+      : undefined;
+  const rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof shape.message === "string"
+        ? shape.message
+        : "Unknown Gemini error";
+  const safeMessage = redactSecrets(rawMessage);
+  const safeStack =
+    err instanceof Error && err.stack ? redactSecrets(err.stack) : undefined;
+
+  console.error("[uploads/gemini] Gemini API error", {
+    code: rawCode ?? "UNKNOWN",
+    status: rawStatus ?? 500,
+    message: safeMessage,
+    stack: safeStack,
+  });
+
+  const lower = safeMessage.toLowerCase();
+
+  if (
+    rawStatus === 401 ||
+    rawStatus === 403 ||
+    lower.includes("api key not valid") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("invalid api key") ||
+    lower.includes("unauthenticated") ||
+    (rawStatus === 400 && lower.includes("api key"))
+  ) {
+    return new AiServiceError(
+      "Gemini API key invalid or unauthorized. Verify GEMINI_API_KEY in .env.local.",
+      rawStatus === 403 ? 403 : 401,
+      "GEMINI_KEY_INVALID",
+    );
+  }
+
+  if (
+    rawStatus === 429 ||
+    lower.includes("quota") ||
+    lower.includes("rate limit") ||
+    lower.includes("resource_exhausted")
+  ) {
+    return new AiServiceError(
+      "Gemini quota exceeded. Please wait and try again or add tasks manually.",
+      429,
+      "GEMINI_QUOTA_EXCEEDED",
+    );
+  }
+
+  if (
+    rawStatus === 404 ||
+    (lower.includes("model") &&
+      (lower.includes("not found") || lower.includes("not supported")))
+  ) {
+    return new AiServiceError(
+      `Model not found (${GEMINI_MODEL}).`,
+      404,
+      "GEMINI_MODEL_NOT_FOUND",
+    );
+  }
+
+  if (
+    rawStatus === 400 &&
+    (lower.includes("unable to process") ||
+      lower.includes("document has no pages") ||
+      lower.includes("corrupt") ||
+      lower.includes("invalid image"))
+  ) {
+    return new AiServiceError(
+      "Unreadable file. The document or image could not be processed by Gemini.",
+      400,
+      "GEMINI_UNREADABLE_FILE",
+    );
+  }
+
+  const httpStatus =
+    rawStatus && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 502;
+  return new AiServiceError(
+    `Gemini extraction error${rawStatus ? ` (${rawStatus})` : ""}: ${safeMessage.slice(0, 180)}`,
+    httpStatus,
+    rawCode ?? "GEMINI_API_ERROR",
+  );
+}
 
 const EXTRACTION_RESPONSE_JSON_SCHEMA = {
   type: "array",
@@ -31,14 +197,6 @@ export interface ExtractionOutput {
   truncated: boolean;
 }
 
-export class AiServiceError extends Error {
-  readonly statusCode: number;
-  constructor(message: string, statusCode = 502) {
-    super(message);
-    this.statusCode = statusCode;
-  }
-}
-
 function buildCalendarReference(timezone: string): {
   todayLocalDate: string;
   weekdaySummary: string;
@@ -50,7 +208,8 @@ function buildCalendarReference(timezone: string): {
   const next7Days: string[] = [];
   for (let i = 0; i < 7; i += 1) {
     const dt = today.plus({ days: i });
-    const label = i === 0 ? "Today" : i === 1 ? "Tomorrow" : dt.toFormat("cccc");
+    const label =
+      i === 0 ? "Today" : i === 1 ? "Tomorrow" : dt.toFormat("cccc");
     next7Days.push(`- ${label} (${dt.toFormat("cccc")}): ${dt.toISODate()}`);
   }
 
@@ -129,14 +288,7 @@ type GeminiPart =
 async function runGeminiWithRetry(
   parts: GeminiPart[],
 ): Promise<ExtractionOutput> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
-  if (!apiKey) {
-    throw new AiServiceError(
-      "GEMINI_API_KEY is not configured in .env.local. Add it or enter tasks manually.",
-      503,
-    );
-  }
-
+  const apiKey = assertGeminiConfig();
   const ai = new GoogleGenAI({ apiKey });
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
@@ -163,12 +315,7 @@ async function runGeminiWithRetry(
       });
       responseText = response.text ?? "";
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Gemini request failed";
-      console.error(`[uploads/gemini] API call failed: ${msg}`);
-      throw new AiServiceError(
-        "The AI extraction service is temporarily unavailable. Please try again shortly or add tasks manually.",
-        503,
-      );
+      throw classifyGeminiError(err);
     }
 
     const validated = parseAndValidateJsonArray(responseText);
@@ -179,11 +326,16 @@ async function runGeminiWithRetry(
         truncated,
       };
     }
+
+    console.warn(
+      `[uploads/gemini] Attempt ${attempt} returned invalid JSON or failed schema validation.`,
+    );
   }
 
   throw new AiServiceError(
     "The AI returned an invalid response twice and could not structure your schedule. Please try another format or add tasks manually.",
     422,
+    "GEMINI_INVALID_JSON",
   );
 }
 

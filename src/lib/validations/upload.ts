@@ -3,6 +3,7 @@ import { taskFieldsSchema } from "@/lib/validations/task";
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_WITH_SECONDS_REGEX = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 
 function isValidCalendarDateOrNull(value: string | null): boolean {
   if (value === null) return true;
@@ -24,7 +25,17 @@ export const extractedTaskRawSchema = z.object({
     .regex(DATE_REGEX)
     .nullable()
     .refine(isValidCalendarDateOrNull, "Invalid calendar date"),
-  time: z.string().trim().regex(TIME_REGEX).nullable(),
+  time: z
+    .string()
+    .trim()
+    .transform((val) =>
+      TIME_WITH_SECONDS_REGEX.test(val) ? val.slice(0, 5) : val,
+    )
+    .nullable()
+    .refine(
+      (val) => val === null || TIME_REGEX.test(val),
+      "Time must be HH:mm or null",
+    ),
   recurrence: z.enum(["none", "daily", "weekly"]),
   notes: z
     .string()

@@ -16,6 +16,7 @@ import {
 } from "@/lib/uploads/file-validation";
 import {
   AiServiceError,
+  assertGeminiConfig,
   extractTasksFromBinary,
   extractTasksFromText,
   type ExtractionOutput,
@@ -54,6 +55,34 @@ interface ExistingTaskKeyRow {
   scheduled_at: string;
 }
 
+interface SupabaseErrorLike {
+  code?: string;
+  message?: string;
+  details?: string;
+  hint?: string;
+}
+
+function logAndReturnDatabaseError(
+  contextLabel: string,
+  dbError: SupabaseErrorLike,
+): NextResponse {
+  console.error(`[api/uploads/extract] Database error during ${contextLabel}`, {
+    code: dbError.code ?? "UNKNOWN",
+    message: dbError.message ?? "Unknown Supabase error",
+    details: dbError.details ?? null,
+    hint: dbError.hint ?? null,
+  });
+
+  const codeSuffix = dbError.code ? `: ${dbError.code}` : "";
+  return NextResponse.json(
+    {
+      error: `Database error${codeSuffix}`,
+      code: dbError.code ?? "DB_ERROR",
+    },
+    { status: 500 },
+  );
+}
+
 export async function POST(request: Request) {
   let uploadRowId: string | null = null;
   let supabaseForCleanup: Awaited<
@@ -81,13 +110,20 @@ export async function POST(request: Request) {
     );
     const oneHourAgoIso =
       DateTime.utc().minus({ hours: 1 }).toISO() ?? new Date().toISOString();
-    const { count: recentUploadCount } = await supabase
+    const { count: recentUploadCount, error: countError } = await supabase
       .from("uploads")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .gte("created_at", oneHourAgoIso);
 
-    if (!memoryLimit.allowed || (recentUploadCount ?? 0) >= MAX_UPLOADS_PER_HOUR) {
+    if (countError) {
+      return logAndReturnDatabaseError("rate-limit count", countError);
+    }
+
+    if (
+      !memoryLimit.allowed ||
+      (recentUploadCount ?? 0) >= MAX_UPLOADS_PER_HOUR
+    ) {
       return NextResponse.json(
         {
           error:
@@ -96,6 +132,9 @@ export async function POST(request: Request) {
         { status: 429 },
       );
     }
+
+    // Fail fast if GEMINI_API_KEY is missing before creating an upload row
+    assertGeminiConfig();
 
     const timezone = await getUserTimezone(supabase, user.id);
     const todayLocalDate = getTodayLocalDate(timezone);
@@ -133,9 +172,12 @@ export async function POST(request: Request) {
         .single<UploadRecord>();
 
       if (uploadInsertError || !createdUpload) {
-        return NextResponse.json(
-          { error: "Could not initialize upload record." },
-          { status: 500 },
+        return logAndReturnDatabaseError(
+          "upload insert (file)",
+          uploadInsertError ?? {
+            code: "NO_ROW",
+            message: "Insert succeeded without returning a row.",
+          },
         );
       }
       uploadRowId = createdUpload.id;
@@ -213,9 +255,12 @@ export async function POST(request: Request) {
         .single<UploadRecord>();
 
       if (uploadInsertError || !createdUpload) {
-        return NextResponse.json(
-          { error: "Could not initialize upload record." },
-          { status: 500 },
+        return logAndReturnDatabaseError(
+          "upload insert (text)",
+          uploadInsertError ?? {
+            code: "NO_ROW",
+            message: "Insert succeeded without returning a row.",
+          },
         );
       }
       uploadRowId = createdUpload.id;
@@ -229,11 +274,18 @@ export async function POST(request: Request) {
 
     if (extraction.tasks.length === 0) {
       if (uploadRowId) {
-        await supabase
+        const { error: failUpdateError } = await supabase
           .from("uploads")
           .update({ status: "failed" })
           .eq("id", uploadRowId)
           .eq("user_id", user.id);
+
+        if (failUpdateError) {
+          console.error(
+            "[api/uploads/extract] Failed to mark empty extraction as failed",
+            { code: failUpdateError.code, message: failUpdateError.message },
+          );
+        }
       }
 
       const noTasksMessage =
@@ -247,10 +299,17 @@ export async function POST(request: Request) {
     }
 
     // Check likely duplicates against user's existing tasks under RLS
-    const { data: existingTasksData } = await supabase
+    const { data: existingTasksData, error: existingTasksError } = await supabase
       .from("tasks")
       .select("title, scheduled_at")
       .eq("user_id", user.id);
+
+    if (existingTasksError) {
+      return logAndReturnDatabaseError(
+        "existing tasks duplicate check",
+        existingTasksError,
+      );
+    }
 
     const existingKeys = new Set<string>();
     for (const existing of (existingTasksData ?? []) as ExistingTaskKeyRow[]) {
@@ -281,11 +340,18 @@ export async function POST(request: Request) {
       };
     });
 
-    await supabase
+    const { error: reviewUpdateError } = await supabase
       .from("uploads")
       .update({ status: "review" })
       .eq("id", uploadRowId)
       .eq("user_id", user.id);
+
+    if (reviewUpdateError) {
+      return logAndReturnDatabaseError(
+        "upload update to review",
+        reviewUpdateError,
+      );
+    }
 
     return NextResponse.json({
       uploadId: uploadRowId,
@@ -308,6 +374,10 @@ export async function POST(request: Request) {
     }
 
     if (err instanceof FileValidationError) {
+      console.error("[api/uploads/extract] File validation error", {
+        status: err.statusCode,
+        message: err.message,
+      });
       return NextResponse.json(
         { error: err.message },
         { status: err.statusCode },
@@ -315,15 +385,55 @@ export async function POST(request: Request) {
     }
 
     if (err instanceof AiServiceError) {
+      console.error("[api/uploads/extract] AI service error", {
+        code: err.code,
+        status: err.statusCode,
+        message: err.message,
+      });
       return NextResponse.json(
-        { error: err.message },
+        { error: err.message, code: err.code },
         { status: err.statusCode },
       );
     }
 
+    const errShape = (typeof err === "object" && err !== null ? err : {}) as {
+      code?: unknown;
+      status?: unknown;
+    };
+    const errCode =
+      typeof errShape.code === "string" || typeof errShape.code === "number"
+        ? String(errShape.code)
+        : "EXTRACT_FAILED";
+    const errStatus =
+      typeof errShape.status === "number" &&
+      errShape.status >= 400 &&
+      errShape.status < 600
+        ? errShape.status
+        : 500;
     const message =
-      err instanceof Error ? err.message : "Could not process this upload.";
-    console.error(`[api/uploads/extract] Error: ${message}`);
-    return NextResponse.json({ error: message }, { status: 400 });
+      err instanceof Error ? err.message : "Unexpected extraction failure.";
+
+    console.error("[api/uploads/extract] Unhandled error", {
+      code: errCode,
+      status: errStatus,
+      message,
+      stack: err instanceof Error ? err.stack : undefined,
+    });
+
+    const isUnreadable =
+      message.toLowerCase().includes("parse") ||
+      message.toLowerCase().includes("password") ||
+      message.toLowerCase().includes("read") ||
+      message.toLowerCase().includes("empty");
+
+    return NextResponse.json(
+      {
+        error: isUnreadable
+          ? `Unreadable file: ${message}`
+          : `Extraction failed (${errCode}): ${message}`,
+        code: errCode,
+      },
+      { status: isUnreadable ? 400 : errStatus },
+    );
   }
 }

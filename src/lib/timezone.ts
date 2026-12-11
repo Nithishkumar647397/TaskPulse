@@ -77,7 +77,7 @@ export function formatTimeInTimezone(
   const safeTz = normalizeTimezone(timezone);
   return DateTime.fromISO(isoString, { zone: "utc" })
     .setZone(safeTz)
-    .toLocaleString(DateTime.TIME_SIMPLE);
+    .toFormat("h:mm a");
 }
 
 export function formatDateLabelInTimezone(

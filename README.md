@@ -10,8 +10,9 @@ A personal reminder and progress-tracking platform built with Next.js (App Route
 - Dashboard (`/dashboard`) with manual task creation/edit/delete, Overdue / Today / Upcoming (7 days) sections, optimistic completion checkboxes, daily/weekly recurrence generation, automatic `daily_stats` updates, and live current streak
 - Reminder Engine (`POST /api/cron/send-reminders`), Resend HTML + plain-text emails, and scanner-safe public completion flow (`/complete/[token]`)
 - Completed Tasks (`/completed`) with date-range & title filters, timing delta badges, and pagination (20/page)
-- Personal Tracker (`/tracker`) with current/longest streaks, 7-day strip, 12-week activity heatmap, and 8-week completion bar chart
-- Missed-task cron (`POST /api/cron/mark-missed`) + Vitest streak unit tests (`npm test`)
+- Personal Tracker (`/tracker`) with daily/weekly/series streaks, 7-day strip, 12-week activity heatmap, and 8-week completion bar chart
+- Missed-task cron (`POST /api/cron/mark-missed`) + Vitest unit tests (`npm test`)
+- Upload pipeline (`/upload`) with magic-byte validation, SheetJS/PapaParse + Gemini extraction, editable Review screen, atomic confirm via shared task creation, and upload history
 
 ---
 
@@ -28,6 +29,7 @@ npm install
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_phase2_recurrence.sql`
    - `supabase/migrations/0003_streak_rework.sql`
+   - `supabase/migrations/0004_phase5_uploads.sql`
 3. Verify under **Authentication -> URL Configuration**:
    - **Site URL**: `http://localhost:3000`
    - **Redirect URLs**: `http://localhost:3000/auth/callback`

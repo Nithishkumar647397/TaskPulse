@@ -32,7 +32,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/upload", label: "Upload", icon: Upload, phaseNote: "P5" },
+  { href: "/upload", label: "Upload", icon: Upload },
   { href: "/completed", label: "Completed", icon: CheckSquare },
   { href: "/tracker", label: "Tracker", icon: Flame },
   { href: "/coach", label: "AI Coach", icon: Bot, phaseNote: "P6" },

@@ -86,6 +86,9 @@ export interface DailyStat {
 export interface CoachCache {
   user_id: string;
   message: string;
+  stats_fingerprint: string;
+  refresh_date: string | null;
+  refresh_count: number;
   generated_at: string;
   expires_at: string;
 }
