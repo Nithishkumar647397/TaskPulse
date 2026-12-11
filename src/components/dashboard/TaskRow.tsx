@@ -36,7 +36,7 @@ export function TaskRow({
 
   return (
     <div
-      className={`group flex items-start gap-3.5 rounded-xl border px-4 py-3.5 transition-colors ${
+      className={`group flex items-start gap-2 rounded-xl border px-2.5 py-2.5 transition-colors sm:px-3.5 ${
         isDone
           ? "border-slate-200/80 bg-slate-50/70"
           : isOverdue
@@ -54,22 +54,26 @@ export function TaskRow({
             : `Mark "${task.title}" as complete`
         }
         onClick={() => onToggle(task)}
-        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
-          isDone
-            ? "border-emerald-600 bg-emerald-600 text-white"
-            : isOverdue
-              ? "border-rose-400 bg-white hover:border-rose-600"
-              : "border-slate-300 bg-white hover:border-indigo-500"
-        }`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
       >
-        {isDone && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
+        <span
+          className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
+            isDone
+              ? "border-emerald-600 bg-emerald-600 text-white"
+              : isOverdue
+                ? "border-rose-400 bg-white hover:border-rose-600"
+                : "border-slate-300 bg-white hover:border-indigo-500"
+          }`}
+        >
+          {isDone && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
+        </span>
       </button>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 py-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <p
-            className={`text-sm font-medium leading-snug ${
-              isDone ? "text-slate-400 line-through" : "text-slate-900"
+            className={`break-words text-sm font-medium leading-snug ${
+              isDone ? "text-slate-500 line-through" : "text-slate-900"
             }`}
           >
             {task.title}
@@ -91,38 +95,40 @@ export function TaskRow({
 
         {task.notes && (
           <p
-            className={`mt-1 text-xs leading-relaxed whitespace-pre-line ${
-              isDone ? "text-slate-400" : "text-slate-600"
+            className={`mt-1 break-words text-xs leading-relaxed whitespace-pre-line ${
+              isDone ? "text-slate-500" : "text-slate-600"
             }`}
           >
             {task.notes}
           </p>
         )}
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            {localDateLabel ? `${localDateLabel} · ${localTimeLabel}` : localTimeLabel}
+            {localDateLabel
+              ? `${localDateLabel} · ${localTimeLabel}`
+              : localTimeLabel}
           </span>
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center">
         <button
           type="button"
           onClick={() => onEdit(task)}
           aria-label={`Edit "${task.title}"`}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
         >
-          <Pencil className="h-4 w-4" />
+          <Pencil className="h-4 w-4" aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={() => onDelete(task)}
           aria-label={`Delete "${task.title}"`}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>

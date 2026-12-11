@@ -131,8 +131,8 @@ export function TrackerClient({ summary }: TrackerClientProps) {
             </span>
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-7 gap-2">
+        <CardContent className="px-3 sm:px-6">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {summary.last7Days.map((day) => {
               const badge =
                 day.status === "qualifying"
@@ -180,7 +180,7 @@ export function TrackerClient({ summary }: TrackerClientProps) {
                 <div
                   key={day.date}
                   title={`${day.date}: ${day.completedOnTime}/${day.total} on time (${day.status.replace("_", " ")})`}
-                  className={`flex flex-col items-center rounded-xl border p-2.5 text-center ${
+                  className={`flex flex-col items-center rounded-xl border p-1.5 sm:p-2.5 text-center ${
                     day.isToday
                       ? "border-indigo-300 bg-indigo-50/40"
                       : "border-slate-200 bg-white"
@@ -330,7 +330,13 @@ export function TrackerClient({ summary }: TrackerClientProps) {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="overflow-x-auto pb-2">
+          <div
+            role="region"
+            aria-label={`12-week activity heatmap across 84 days. Total on-time completions: ${summary.heatmapWeeks
+              .flat()
+              .reduce((acc, d) => acc + d.completedOnTime, 0)}.`}
+            className="overflow-x-auto pb-2"
+          >
             <div className="inline-flex items-start gap-2 min-w-max">
               <div className="grid grid-rows-7 gap-1.5 pr-1 text-[10px] text-slate-400">
                 {WEEKDAY_LABELS.map((dayLabel, idx) => (
@@ -402,7 +408,13 @@ export function TrackerClient({ summary }: TrackerClientProps) {
           </p>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-8 items-end gap-2 sm:gap-4 pt-4">
+          <div
+            role="img"
+            aria-label={`Weekly on-time completion bar chart for the last 8 weeks: ${summary.weeklyBars
+              .map((w) => `${w.label} ${w.percentage}% (${w.completedOnTime} of ${w.total})`)
+              .join(", ")}.`}
+            className="grid grid-cols-8 items-end gap-1 sm:gap-4 pt-4"
+          >
             {summary.weeklyBars.map((week) => {
               const barHeightPercent =
                 week.total === 0 ? 0 : Math.max(6, week.percentage);
@@ -410,12 +422,12 @@ export function TrackerClient({ summary }: TrackerClientProps) {
                 <div
                   key={week.weekStart}
                   title={`Week of ${week.label}: ${week.percentage}% (${week.completedOnTime}/${week.total})`}
-                  className="flex flex-col items-center gap-2"
+                  className="flex flex-col items-center gap-1.5 sm:gap-2"
                 >
-                  <span className="text-[11px] font-semibold text-slate-700">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-slate-700">
                     {week.total === 0 ? "0%" : `${week.percentage}%`}
                   </span>
-                  <div className="flex h-36 w-full max-w-10 items-end rounded-lg bg-slate-100 p-1">
+                  <div className="flex h-32 sm:h-36 w-full max-w-10 items-end rounded-lg bg-slate-100 p-0.5 sm:p-1">
                     <div
                       style={{ height: `${barHeightPercent}%` }}
                       className={`w-full rounded-md transition-all ${

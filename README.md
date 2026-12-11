@@ -2,17 +2,19 @@
 
 A personal reminder and progress-tracking platform built with Next.js (App Router), TypeScript, Tailwind CSS, Supabase (Auth, Postgres, RLS), Resend, and Gemini.
 
-## Current Status: Phase 4 Complete
+## Current Status: Phase 6 Complete (All Phases Built)
 - Next.js App Router + strict TypeScript + Tailwind CSS project setup
 - Complete Supabase Postgres schema with Row Level Security (RLS) on every table
 - Supabase Auth (Sign up, Log in, Auth callback, Sign out) & protected routes
 - Profile & Preferences page (`/profile`) for name, IANA timezone (default `Asia/Kolkata`), and email reminder toggles
-- Dashboard (`/dashboard`) with manual task creation/edit/delete, Overdue / Today / Upcoming (7 days) sections, optimistic completion checkboxes, daily/weekly recurrence generation, automatic `daily_stats` updates, and live current streak
+- Dashboard (`/dashboard`) with manual task creation/edit/delete, Overdue / Today / Upcoming (7 days) sections, optimistic completion checkboxes, daily/weekly recurrence generation, automatic `daily_stats` updates, and live daily streak
 - Reminder Engine (`POST /api/cron/send-reminders`), Resend HTML + plain-text emails, and scanner-safe public completion flow (`/complete/[token]`)
 - Completed Tasks (`/completed`) with date-range & title filters, timing delta badges, and pagination (20/page)
 - Personal Tracker (`/tracker`) with daily/weekly/series streaks, 7-day strip, 12-week activity heatmap, and 8-week completion bar chart
 - Missed-task cron (`POST /api/cron/mark-missed`) + Vitest unit tests (`npm test`)
 - Upload pipeline (`/upload`) with magic-byte validation, SheetJS/PapaParse + Gemini extraction, editable Review screen, atomic confirm via shared task creation, and upload history
+- AI Coach (`/coach`) with 3-hour & material-change caching, 5/day refresh cap, rule-based fallback, Today's Focus interactive checkboxes, and streak-at-risk alerts
+- Responsive 360px mobile UI, >=44px touch targets, reduced-motion support, and polished landing page (`/`)
 
 ---
 
@@ -30,6 +32,8 @@ npm install
    - `supabase/migrations/0002_phase2_recurrence.sql`
    - `supabase/migrations/0003_streak_rework.sql`
    - `supabase/migrations/0004_phase5_uploads.sql`
+   - `supabase/migrations/0005_uploads_status_check.sql`
+   - `supabase/migrations/0006_phase6_coach_cache.sql`
 3. Verify under **Authentication -> URL Configuration**:
    - **Site URL**: `http://localhost:3000`
    - **Redirect URLs**: `http://localhost:3000/auth/callback`
