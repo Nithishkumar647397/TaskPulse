@@ -26,17 +26,21 @@ import type { Task } from "@/types/database";
 
 interface DashboardClientProps {
   initialTasks: Task[];
+  initialCurrentStreak: number;
   timezone: string;
   userName: string;
 }
 
 export function DashboardClient({
   initialTasks,
+  initialCurrentStreak,
   timezone,
   userName,
 }: DashboardClientProps) {
   const safeTimezone = normalizeTimezone(timezone);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [currentStreak, setCurrentStreak] =
+    useState<number>(initialCurrentStreak);
   const [recentlyToggledOverdueIds, setRecentlyToggledOverdueIds] = useState<
     Set<string>
   >(() => new Set());
@@ -189,6 +193,7 @@ export function DashboardClient({
       const payload = (await response.json()) as {
         task?: Task;
         nextTask?: Task | null;
+        currentStreak?: number;
         error?: string;
       };
 
@@ -198,6 +203,9 @@ export function DashboardClient({
 
       const updatedTask = payload.task;
       const generatedNextTask = payload.nextTask ?? null;
+      if (typeof payload.currentStreak === "number") {
+        setCurrentStreak(payload.currentStreak);
+      }
 
       setTasks((prev) => {
         const mapped = prev.map((item) =>
@@ -233,7 +241,7 @@ export function DashboardClient({
     }
   }
 
-  function handleTaskSaved(savedTask: Task) {
+  function handleTaskSaved(savedTask: Task, updatedStreak?: number) {
     setTasks((prev) => {
       const exists = prev.some((item) => item.id === savedTask.id);
       if (exists) {
@@ -243,6 +251,9 @@ export function DashboardClient({
       }
       return [...prev, savedTask];
     });
+    if (typeof updatedStreak === "number") {
+      setCurrentStreak(updatedStreak);
+    }
     const isEdit = modalState?.mode === "edit";
     setModalState(null);
     pushToast("success", isEdit ? "Task updated." : "Task added.");
@@ -259,6 +270,7 @@ export function DashboardClient({
 
       const payload = (await response.json()) as {
         deleted?: boolean;
+        currentStreak?: number;
         error?: string;
       };
 
@@ -267,6 +279,9 @@ export function DashboardClient({
       }
 
       setTasks((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      if (typeof payload.currentStreak === "number") {
+        setCurrentStreak(payload.currentStreak);
+      }
       setDeleteTarget(null);
       pushToast("info", "Task deleted.");
     } catch (err) {
@@ -277,9 +292,6 @@ export function DashboardClient({
       setDeleting(false);
     }
   }
-
-  // Hardcoded to 0 in Phase 2 (live streak calculation comes in Phase 4)
-  const currentStreak: number = 0;
 
   return (
     <div className="space-y-8">
@@ -319,7 +331,7 @@ export function DashboardClient({
                 {currentStreak} {currentStreak === 1 ? "day" : "days"}
               </p>
               <p className="text-xs text-slate-500">
-                Live streak calculation arrives in Phase 4
+                Complete at least 1 task daily to extend it
               </p>
             </div>
           </CardContent>

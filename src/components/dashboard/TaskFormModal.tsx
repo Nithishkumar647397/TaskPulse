@@ -18,7 +18,7 @@ interface TaskFormModalProps {
   timezone: string;
   initialTask?: Task;
   onClose: () => void;
-  onSaved: (task: Task) => void;
+  onSaved: (task: Task, currentStreak?: number) => void;
 }
 
 interface FieldErrors {
@@ -110,6 +110,7 @@ export function TaskFormModal({
 
       const payload = (await response.json()) as {
         task?: Task;
+        currentStreak?: number;
         error?: string;
       };
 
@@ -118,7 +119,7 @@ export function TaskFormModal({
         return;
       }
 
-      onSaved(payload.task);
+      onSaved(payload.task, payload.currentStreak);
     } catch {
       setFormError("Network error while saving task. Please try again.");
     } finally {

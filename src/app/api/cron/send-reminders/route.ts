@@ -1,31 +1,10 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
+import { verifyCronRequest } from "@/lib/cron-auth";
 import { getResendConfig, sendReminderEmail } from "@/lib/email/resend";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Reminder } from "@/types/database";
 
 const BATCH_LIMIT = 50;
-
-function extractProvidedSecret(request: Request): string {
-  const headerSecret = request.headers.get("x-cron-secret")?.trim();
-  if (headerSecret) return headerSecret;
-
-  const authHeader = request.headers.get("authorization")?.trim() ?? "";
-  if (authHeader.toLowerCase().startsWith("bearer ")) {
-    return authHeader.slice(7).trim();
-  }
-
-  return "";
-}
-
-function constantTimeEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
 
 interface TaskSummaryRow {
   id: string;
@@ -46,17 +25,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const expectedSecret = process.env.CRON_SECRET?.trim() ?? "";
-  if (!expectedSecret) {
-    return NextResponse.json(
-      { error: "CRON_SECRET is not configured on the server." },
-      { status: 500 },
-    );
-  }
-
-  const providedSecret = extractProvidedSecret(request);
-  if (!providedSecret || !constantTimeEquals(providedSecret, expectedSecret)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authError = verifyCronRequest(request);
+  if (authError) {
+    return authError;
   }
 
   const resendConfig = getResendConfig();

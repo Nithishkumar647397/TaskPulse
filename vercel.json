@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/send-reminders",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/mark-missed",
+      "schedule": "0 2 * * *"
     }
   ]
 }

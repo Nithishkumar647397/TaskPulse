@@ -2,13 +2,16 @@
 
 A personal reminder and progress-tracking platform built with Next.js (App Router), TypeScript, Tailwind CSS, Supabase (Auth, Postgres, RLS), Resend, and Gemini.
 
-## Current Status: Phase 3 Complete
+## Current Status: Phase 4 Complete
 - Next.js App Router + strict TypeScript + Tailwind CSS project setup
 - Complete Supabase Postgres schema with Row Level Security (RLS) on every table
 - Supabase Auth (Sign up, Log in, Auth callback, Sign out) & protected routes
 - Profile & Preferences page (`/profile`) for name, IANA timezone (default `Asia/Kolkata`), and email reminder toggles
-- Dashboard (`/dashboard`) with manual task creation/edit/delete, Overdue / Today / Upcoming (7 days) sections, optimistic completion checkboxes, daily/weekly recurrence generation, and automatic `daily_stats` updates
+- Dashboard (`/dashboard`) with manual task creation/edit/delete, Overdue / Today / Upcoming (7 days) sections, optimistic completion checkboxes, daily/weekly recurrence generation, automatic `daily_stats` updates, and live current streak
 - Reminder Engine (`POST /api/cron/send-reminders`), Resend HTML + plain-text emails, and scanner-safe public completion flow (`/complete/[token]`)
+- Completed Tasks (`/completed`) with date-range & title filters, timing delta badges, and pagination (20/page)
+- Personal Tracker (`/tracker`) with current/longest streaks, 7-day strip, 12-week activity heatmap, and 8-week completion bar chart
+- Missed-task cron (`POST /api/cron/mark-missed`) + Vitest streak unit tests (`npm test`)
 
 ---
 
@@ -56,14 +59,22 @@ npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000).
 
-In development (`NODE_ENV=development`), open **/profile** and click **Run reminder check now** to trigger `/api/cron/send-reminders` on demand.
+In development (`NODE_ENV=development`), open **/profile** to run local test triggers:
+- **Run reminder check now** (`/api/cron/send-reminders`)
+- **Run missed-task check now** (`/api/cron/mark-missed`)
+- **Recompute my stats** (rebuilds `daily_stats` from `tasks` and verifies consistency)
+
+Run unit tests:
+```bash
+npm test
+```
 
 ---
 
-## Production Cron Setup (Every 5 Minutes)
+## Production Cron Setup
 
 ### Option A: Vercel Cron
-`vercel.json` is already configured to trigger `/api/cron/send-reminders` every 5 minutes (`*/5 * * * *`).
+`vercel.json` configures both `/api/cron/send-reminders` (`*/5 * * * *`) and `/api/cron/mark-missed` (`0 2 * * *`).
 Add `CRON_SECRET` to your Vercel project's **Environment Variables** — Vercel automatically sends `Authorization: Bearer <CRON_SECRET>` on each cron invocation.
 
 ### Option B: Supabase `pg_cron` + `pg_net`

@@ -1,5 +1,8 @@
 /** Minimum completed tasks in a user's timezone day to count toward streak */
-export const STREAK_MIN_COMPLETED_TASKS = 1;
+export const MIN_TASKS_FOR_STREAK = 1;
+
+/** Alias kept for clarity across modules */
+export const STREAK_MIN_COMPLETED_TASKS = MIN_TASKS_FOR_STREAK;
 
 /** Default IANA timezone for new profiles */
 export const DEFAULT_TIMEZONE = "Asia/Kolkata";

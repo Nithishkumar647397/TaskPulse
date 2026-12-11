@@ -6,7 +6,11 @@ import {
 } from "@/lib/reminders/sync";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
-import { getUserTaskPreferences, getUserTimezone } from "@/lib/tasks/queries";
+import {
+  getUserCurrentStreak,
+  getUserTaskPreferences,
+  getUserTimezone,
+} from "@/lib/tasks/queries";
 import { createNextRecurringTaskIfNeeded } from "@/lib/tasks/recurrence";
 import {
   getLocalDateFromUtcIso,
@@ -136,7 +140,13 @@ export async function PATCH(request: Request, context: RouteContext) {
         );
       }
 
-      return NextResponse.json({ task: updated, nextTask });
+      const currentStreak = await getUserCurrentStreak(
+        supabase,
+        user.id,
+        timezone,
+      );
+
+      return NextResponse.json({ task: updated, nextTask, currentStreak });
     }
 
     // Branch 2: Edit task fields
@@ -201,7 +211,13 @@ export async function PATCH(request: Request, context: RouteContext) {
       });
     }
 
-    return NextResponse.json({ task: updated, nextTask: null });
+    const currentStreak = await getUserCurrentStreak(
+      supabase,
+      user.id,
+      timezone,
+    );
+
+    return NextResponse.json({ task: updated, nextTask: null, currentStreak });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unexpected server error.";
@@ -266,8 +282,13 @@ export async function DELETE(_request: Request, context: RouteContext) {
       timezone,
     );
     await recalculateDailyStats(supabase, user.id, localDate, timezone);
+    const currentStreak = await getUserCurrentStreak(
+      supabase,
+      user.id,
+      timezone,
+    );
 
-    return NextResponse.json({ deleted: true, id });
+    return NextResponse.json({ deleted: true, id, currentStreak });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unexpected server error.";

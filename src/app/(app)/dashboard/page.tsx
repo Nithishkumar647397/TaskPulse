@@ -3,7 +3,7 @@ import { Alert } from "@/components/ui/Alert";
 import { DEFAULT_TIMEZONE } from "@/lib/constants";
 import { getAuthenticatedProfile } from "@/lib/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getDashboardTasks } from "@/lib/tasks/queries";
+import { getDashboardTasks, getUserCurrentStreak } from "@/lib/tasks/queries";
 import type { Task } from "@/types/database";
 
 export default async function DashboardPage() {
@@ -16,16 +16,18 @@ export default async function DashboardPage() {
   const userName = authResult.profile?.name ?? "";
 
   let initialTasks: Task[] = [];
+  let initialCurrentStreak = 0;
   let loadError: string | null = authResult.error;
 
   if (!loadError) {
     try {
       const supabase = await createSupabaseServerClient();
-      initialTasks = await getDashboardTasks(
-        supabase,
-        authResult.userId,
-        timezone,
-      );
+      const [tasks, currentStreak] = await Promise.all([
+        getDashboardTasks(supabase, authResult.userId, timezone),
+        getUserCurrentStreak(supabase, authResult.userId, timezone),
+      ]);
+      initialTasks = tasks;
+      initialCurrentStreak = currentStreak;
     } catch (err) {
       loadError =
         err instanceof Error ? err.message : "Failed to load your tasks.";
@@ -48,6 +50,7 @@ export default async function DashboardPage() {
   return (
     <DashboardClient
       initialTasks={initialTasks}
+      initialCurrentStreak={initialCurrentStreak}
       timezone={timezone}
       userName={userName}
     />
