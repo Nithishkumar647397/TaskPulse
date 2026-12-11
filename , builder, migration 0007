@@ -1,0 +1,6 @@
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m20[m[36m:[m  safe = safe.replace(/[1;31mAIza[m[0-9A-Za-z_-]{10,}/g, "[REDACTED_KEY]");
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m31[m[36m:[m  } else if (!startupKey.startsWith("[1;31mAIza[m")) {
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m34[m[36m:[m      "[uploads/gemini] Startup check: GEMINI_API_KEY does not start with '[1;31mAIza[m' (expected a Google AI Studio key).",
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m51[m[36m:[m * Fails fast if GEMINI_API_KEY is missing and warns if it doesn't start with "[1;31mAIza[m".
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m65[m[36m:[m  if (!apiKey.startsWith("[1;31mAIza[m") && !hasWarnedKeyFormat) {
+[35msrc/lib/uploads/gemini.ts[m[36m:[m[32m68[m[36m:[m      "[uploads/gemini] Configuration warning: GEMINI_API_KEY does not start with '[1;31mAIza[m'. Ensure you are using an AI Studio API key.",
