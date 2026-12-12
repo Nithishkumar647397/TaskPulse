@@ -19,7 +19,7 @@ export default async function ProfilePage() {
           Profile &amp; Preferences
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Manage your display name, timezone, and reminder email behavior.
+          Manage your display name, timezone, and reminder delivery channels.
         </p>
       </div>
 

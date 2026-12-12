@@ -13,13 +13,24 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 export type TokenLookupResult =
   | { state: "invalid" }
   | { state: "deleted" }
-  | { state: "expired"; taskTitle: string; formattedTime: string }
-  | { state: "already_completed"; taskTitle: string; formattedTime: string }
+  | {
+      state: "expired";
+      taskTitle: string;
+      formattedTime: string;
+      ownerTelegramChatId: number | null;
+    }
+  | {
+      state: "already_completed";
+      taskTitle: string;
+      formattedTime: string;
+      ownerTelegramChatId: number | null;
+    }
   | {
       state: "ready";
       reminderId: string;
       task: Task;
       timezone: string;
+      ownerTelegramChatId: number | null;
       reminderPreferences: ReminderPreferences;
       formattedTime: string;
     };
@@ -36,6 +47,7 @@ interface ProfileTimezoneRow {
   reminder_offsets_minutes: number[] | null;
   remind_at_start: boolean | null;
   follow_up_reminder_enabled: boolean;
+  telegram_chat_id: number | null;
 }
 
 export function isValidTokenFormat(token: string): boolean {
@@ -87,11 +99,12 @@ export async function lookupCompletionToken(
   const { data: profile } = await supabaseAdmin
     .from("profiles")
     .select(
-      "timezone, reminder_offsets_minutes, remind_at_start, follow_up_reminder_enabled",
+      "timezone, reminder_offsets_minutes, remind_at_start, follow_up_reminder_enabled, telegram_chat_id",
     )
     .eq("id", reminder.user_id)
     .maybeSingle<ProfileTimezoneRow>();
 
+  const ownerTelegramChatId = profile?.telegram_chat_id ?? null;
   const timezone = normalizeTimezone(profile?.timezone ?? DEFAULT_TIMEZONE);
   const formattedTime = DateTime.fromISO(task.scheduled_at, { zone: "utc" })
     .setZone(timezone)
@@ -102,6 +115,7 @@ export async function lookupCompletionToken(
       state: "already_completed",
       taskTitle: task.title,
       formattedTime,
+      ownerTelegramChatId,
     };
   }
 
@@ -113,6 +127,7 @@ export async function lookupCompletionToken(
       state: "expired",
       taskTitle: task.title,
       formattedTime,
+      ownerTelegramChatId,
     };
   }
 
@@ -121,6 +136,7 @@ export async function lookupCompletionToken(
     reminderId: reminder.id,
     task,
     timezone,
+    ownerTelegramChatId,
     reminderPreferences: {
       offsetsMinutes: Array.isArray(profile?.reminder_offsets_minutes)
         ? profile.reminder_offsets_minutes

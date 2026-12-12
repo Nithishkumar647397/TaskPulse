@@ -1,13 +1,6 @@
-import { DateTime } from "luxon";
 import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { cancelUnsentReminders } from "@/lib/reminders/sync";
-import { lookupCompletionToken } from "@/lib/reminders/token";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { recalculateDailyStats } from "@/lib/tasks/daily-stats";
-import { createNextRecurringTaskIfNeeded } from "@/lib/tasks/recurrence";
-import { getLocalDateFromUtcIso, isCompletedOnTime } from "@/lib/timezone";
-import type { Task } from "@/types/database";
+import { completeTaskByToken } from "@/lib/reminders/complete";
 
 interface RouteContext {
   params: Promise<{ token: string }>;
@@ -36,102 +29,54 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     const { token } = await context.params;
-    const lookup = await lookupCompletionToken(token);
+    const result = await completeTaskByToken(token);
 
-    if (lookup.state === "invalid") {
+    if (result.status === "invalid") {
       return NextResponse.json(
         { status: "invalid", error: "This completion link is invalid." },
         { status: 404 },
       );
     }
 
-    if (lookup.state === "deleted") {
+    if (result.status === "deleted") {
       return NextResponse.json(
         { status: "deleted", error: "This task no longer exists." },
         { status: 404 },
       );
     }
 
-    if (lookup.state === "expired") {
+    if (result.status === "expired") {
       return NextResponse.json(
         {
           status: "expired",
           error: "This completion link has expired.",
-          taskTitle: lookup.taskTitle,
-          formattedTime: lookup.formattedTime,
+          taskTitle: result.taskTitle,
+          formattedTime: result.formattedTime,
         },
         { status: 410 },
       );
     }
 
-    if (lookup.state === "already_completed") {
+    if (result.status === "already_completed") {
       return NextResponse.json({
         status: "already_completed",
-        taskTitle: lookup.taskTitle,
-        formattedTime: lookup.formattedTime,
+        taskTitle: result.taskTitle,
+        formattedTime: result.formattedTime,
       });
     }
 
-    const supabaseAdmin = createSupabaseAdminClient();
-    const completedAt = DateTime.utc().toISO();
-    const completedOnTime = isCompletedOnTime(
-      lookup.task.scheduled_at,
-      completedAt,
-      lookup.timezone,
-    );
-
-    const { data: updatedTask, error: updateError } = await supabaseAdmin
-      .from("tasks")
-      .update({
-        status: "done",
-        completed_at: completedAt,
-        completed_on_time: completedOnTime,
-      })
-      .eq("id", lookup.task.id)
-      .neq("status", "done")
-      .select("*")
-      .maybeSingle<Task>();
-
-    if (updateError) {
-      return NextResponse.json(
-        { error: "Could not complete this task." },
-        { status: 500 },
-      );
-    }
-
-    if (!updatedTask) {
+    if (result.status === "completed") {
       return NextResponse.json({
-        status: "already_completed",
-        taskTitle: lookup.task.title,
-        formattedTime: lookup.formattedTime,
+        status: "completed",
+        taskTitle: result.taskTitle,
+        formattedTime: result.formattedTime,
       });
     }
 
-    await cancelUnsentReminders(updatedTask.id);
-
-    const localDate = getLocalDateFromUtcIso(
-      updatedTask.scheduled_at,
-      lookup.timezone,
+    return NextResponse.json(
+      { error: "Could not complete this task." },
+      { status: 400 },
     );
-    await recalculateDailyStats(
-      supabaseAdmin,
-      updatedTask.user_id,
-      localDate,
-      lookup.timezone,
-    );
-
-    await createNextRecurringTaskIfNeeded(
-      supabaseAdmin,
-      updatedTask,
-      lookup.timezone,
-      lookup.reminderPreferences,
-    );
-
-    return NextResponse.json({
-      status: "completed",
-      taskTitle: updatedTask.title,
-      formattedTime: lookup.formattedTime,
-    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unexpected server error.";

@@ -27,6 +27,7 @@ export const profilePreferencesSchema = z.object({
     ),
   remind_at_start: z.boolean(),
   follow_up_reminder_enabled: z.boolean(),
+  reminder_channel: z.enum(["telegram", "email", "both"]).optional(),
 });
 
 export type ProfilePreferencesInput = z.infer<typeof profilePreferencesSchema>;

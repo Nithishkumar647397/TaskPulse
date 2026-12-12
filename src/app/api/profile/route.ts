@@ -120,6 +120,9 @@ export async function PATCH(request: Request) {
         reminder_offsets_minutes: sortedOffsets,
         remind_at_start: parsed.data.remind_at_start,
         follow_up_reminder_enabled: parsed.data.follow_up_reminder_enabled,
+        ...(parsed.data.reminder_channel !== undefined
+          ? { reminder_channel: parsed.data.reminder_channel }
+          : {}),
       })
       .eq("id", user.id)
       .select("*")

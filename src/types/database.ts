@@ -2,6 +2,7 @@ export type TaskRecurrence = "none" | "daily" | "weekly";
 export type TaskStatus = "pending" | "done" | "missed";
 export type TaskSource = "manual" | "upload";
 export type ReminderKind = "lead" | "start" | "followup";
+export type ReminderChannel = "telegram" | "email" | "both";
 export type UploadStatus =
   | "pending"
   | "processing"
@@ -20,6 +21,9 @@ export interface Profile {
   reminder_offsets_minutes: number[];
   remind_at_start: boolean;
   follow_up_reminder_enabled: boolean;
+  telegram_chat_id: number | null;
+  telegram_enabled: boolean;
+  reminder_channel: ReminderChannel;
   created_at: string;
   updated_at: string;
 }
